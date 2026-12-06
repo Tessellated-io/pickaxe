@@ -1,4 +1,4 @@
-name: Continuous Build
+name: pickaxe
 
 on:
   push:
@@ -6,38 +6,40 @@ on:
     tags:
       - "v*"
   pull_request:
-    branches: [ main ]
-
-permissions:
-  contents: read
-
-concurrency:
-  group: ci-${{ github.ref }}-build
-  cancel-in-progress: true
-
 
 jobs:
-  build:
-    name: Build
-    runs-on: ubuntu-latest
+  build-pickaxe:
+    name: "build"
+    runs-on: self-hosted
     steps:
-      - uses: actions/checkout@v3
-      - name: Setup Go
-        uses: actions/setup-go@v3
+      - uses: actions/checkout@v7
+
+      - name: build pickaxe
+        uses: tessellated-io/github-actions/go/build-module@v1
         with:
-          go-version: "1.22"
-      - name: Build Code
-        run: make build
-      - name: Test Code
-        run: make test
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
+          module-file: go.mod
+          github-access-token: ${{ secrets.GH_ACCESS_TOKEN }}
+
+  test-pickaxe:
+    name: "test"
+    runs-on: self-hosted
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v4
+      - uses: actions/checkout@v7
+
+      - name: test pickaxe
+        uses: tessellated-io/github-actions/go/test-module@v1
         with:
-          go-version: "1.22"
-          check-latest: true
-      - name: Lint Code
-        run: make lint
+          module-file: go.mod
+          github-access-token: ${{ secrets.GH_ACCESS_TOKEN }}
+
+  lint-pickaxe:
+    name: "lint"
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: lint pickaxe
+        uses: tessellated-io/github-actions/go/lint@v1
+        with:
+          module-file: go.mod
+          github-access-token: ${{ secrets.GH_ACCESS_TOKEN }}
