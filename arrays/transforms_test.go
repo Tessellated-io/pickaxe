@@ -23,7 +23,7 @@ func TestMap_Int(t *testing.T) {
 
 func TestMap_String(t *testing.T) {
 	arr := []string{"ab", "cd", "ef"}
-	incrementFunc := func(input string) string { return strings.ToUpper(input) }
+	incrementFunc := strings.ToUpper
 
 	transformed := arrays.Map(arr, incrementFunc)
 
