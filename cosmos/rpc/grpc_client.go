@@ -5,11 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tessellated-io/pickaxe/arrays"
-	"github.com/tessellated-io/pickaxe/cosmos/util"
-	"github.com/tessellated-io/pickaxe/grpc"
-	"github.com/tessellated-io/pickaxe/log"
-
 	"github.com/cosmos/cosmos-sdk/codec"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/query"
@@ -19,6 +14,11 @@ import (
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	distributiontypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
+
+	"github.com/tessellated-io/pickaxe/arrays"
+	"github.com/tessellated-io/pickaxe/cosmos/util"
+	"github.com/tessellated-io/pickaxe/grpc"
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // Page size to use

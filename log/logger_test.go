@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	"github.com/stretchr/testify/assert"
+
 	"github.com/tessellated-io/pickaxe/log"
 )
 
@@ -117,7 +118,7 @@ func getLogValueWithoutTimestamp(logger *log.Logger, msg string, vals ...any) st
 	buffer := bytes.NewBuffer([]byte{})
 
 	// swizzle the logging handler to write to the buffer
-	handler := logger.Logger.Handler()
+	handler := logger.Handler()
 	loggerValue := reflect.ValueOf(handler).Elem()
 
 	next := loggerValue.FieldByName("Next")

@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/tessellated-io/pickaxe/log"
-
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
+
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // GasManager interprets tx results and associated outcomes.

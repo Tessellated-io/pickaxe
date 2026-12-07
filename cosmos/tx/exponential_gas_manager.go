@@ -5,9 +5,9 @@ import (
 	"math"
 	"sync"
 
-	"github.com/tessellated-io/pickaxe/log"
-
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
+
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // Default gas factor to use
@@ -157,7 +157,7 @@ func (g *geometricGasManager) ManageFailingBroadcastResult(chainName string, bro
 		return nil
 	}
 
-	return g.trackFailingCodeAndCodespace(code, codespace, chainName, logs, uint(broadcastResult.TxResponse.GasWanted))
+	return g.trackFailingCodeAndCodespace(code, codespace, chainName, logs, broadcastResult.TxResponse.GasWanted)
 }
 
 func (g *geometricGasManager) ManageIncludedTransactionStatus(chainName string, txStatus *txtypes.GetTxResponse) error {
@@ -182,7 +182,7 @@ func (g *geometricGasManager) ManageIncludedTransactionStatus(chainName string, 
 	}
 
 	// Otherwise, use core tracking logic
-	return g.trackFailingCodeAndCodespace(code, codespace, chainName, logs, uint(txStatus.TxResponse.GasWanted))
+	return g.trackFailingCodeAndCodespace(code, codespace, chainName, logs, txStatus.TxResponse.GasWanted)
 }
 
 // This only tracks gas price
@@ -192,7 +192,7 @@ func (g *geometricGasManager) ManageInclusionFailure(chainName string) error {
 
 // Helpers - state tracking
 
-func (g *geometricGasManager) trackFailingCodeAndCodespace(code uint32, codespace, chainName, logs string, gasWanted uint) error {
+func (g *geometricGasManager) trackFailingCodeAndCodespace(code uint32, codespace, chainName, logs string, gasWanted int64) error {
 	logger := g.logger.With("chain_name", chainName, "code", code, "codespace", codespace, "logs", logs)
 
 	// 2. If the code was not a gas error, then it is non-deterministic, so do nothing.

@@ -5,12 +5,15 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
 	registry "github.com/tessellated-io/pickaxe/cosmos/chain-registry"
 	"github.com/tessellated-io/pickaxe/log"
 )
 
-const chainsBaseUrl = "https://planetarium.services.tessellated.io/v1/chains"
-const validatorsBaseUrl = "https://planetarium.services.tessellated.io/v1/validators"
+const (
+	chainsBaseUrl     = "https://planetarium.services.tessellated.io/v1/chains"
+	validatorsBaseUrl = "https://planetarium.services.tessellated.io/v1/validators"
+)
 
 func TestCanRetrieveChain(t *testing.T) {
 	client := registry.NewChainRegistryClient(log.Default(), chainsBaseUrl, validatorsBaseUrl)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	retry "github.com/avast/retry-go/v4"
+
 	"github.com/tessellated-io/pickaxe/log"
 )
 

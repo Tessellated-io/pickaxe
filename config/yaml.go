@@ -4,8 +4,9 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/tessellated-io/pickaxe/log"
 	"gopkg.in/yaml.v2"
+
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 func WriteYamlWithComments(config interface{}, header, filename string, logger *log.Logger) error {
@@ -32,7 +33,7 @@ func addCommentsToYaml(config interface{}, header string) ([]byte, error) {
 
 	// Handle both struct and pointer to struct
 	v := reflect.ValueOf(config)
-	if v.Kind() == reflect.Ptr {
+	if v.Kind() == reflect.Pointer {
 		v = v.Elem()
 	}
 

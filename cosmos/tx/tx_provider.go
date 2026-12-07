@@ -3,14 +3,14 @@ package tx
 import (
 	"context"
 
-	"github.com/tessellated-io/pickaxe/crypto"
-	"github.com/tessellated-io/pickaxe/log"
-
 	"github.com/cosmos/cosmos-sdk/client"
 	cosmostx "github.com/cosmos/cosmos-sdk/client/tx"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/tx/signing"
 	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
+
+	"github.com/tessellated-io/pickaxe/crypto"
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 type TxProvider interface {

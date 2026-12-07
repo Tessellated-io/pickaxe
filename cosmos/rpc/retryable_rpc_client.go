@@ -6,13 +6,13 @@ import (
 	"time"
 
 	retry "github.com/avast/retry-go/v4"
-	"github.com/tessellated-io/pickaxe/log"
-
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	authztypes "github.com/cosmos/cosmos-sdk/x/authz"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
+
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // Implements retryable rpcs and returns the last error
