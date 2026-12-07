@@ -83,7 +83,7 @@ func (txp *txProvider) ProvideTx(ctx context.Context, gasPrice, gasFactor float6
 		return nil, 0, err
 	}
 	txp.logger.Debug("simulated gas", "gas_units", simulationResult.GasRecommendation)
-	txb.SetGasLimit(uint64(simulationResult.GasRecommendation))
+	txb.SetGasLimit(uint64(simulationResult.GasRecommendation)) //nolint:gosec // G115: ceil(GasUsed * factor) is never negative
 
 	fee := []sdk.Coin{
 		{
