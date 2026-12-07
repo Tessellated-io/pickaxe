@@ -4,11 +4,11 @@ import (
 	"context"
 	"math"
 
-	"github.com/tessellated-io/pickaxe/grpc"
-
 	"github.com/cosmos/cosmos-sdk/client"
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
 	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
+
+	"github.com/tessellated-io/pickaxe/grpc"
 )
 
 type simulationResult struct {

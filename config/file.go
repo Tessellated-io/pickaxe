@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cometbft/cometbft/libs/os"
+
 	"github.com/tessellated-io/pickaxe/log"
 )
 

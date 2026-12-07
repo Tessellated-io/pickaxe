@@ -3,10 +3,10 @@ package tx
 import (
 	"context"
 
-	"github.com/tessellated-io/pickaxe/grpc"
-
 	"github.com/cosmos/cosmos-sdk/codec"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+
+	"github.com/tessellated-io/pickaxe/grpc"
 )
 
 type accountData struct {

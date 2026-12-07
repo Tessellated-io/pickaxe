@@ -3,9 +3,9 @@ package tx
 import (
 	"context"
 
-	"github.com/tessellated-io/pickaxe/grpc"
-
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
+
+	"github.com/tessellated-io/pickaxe/grpc"
 )
 
 func broadcastTx(

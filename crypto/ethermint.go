@@ -2,13 +2,12 @@ package crypto
 
 import (
 	btcec "github.com/btcsuite/btcd/btcec/v2"
-	"github.com/evmos/evmos/v14/crypto/hd"
-	"golang.org/x/crypto/sha3"
-
 	"github.com/cosmos/cosmos-sdk/crypto/keyring"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/bech32"
+	"github.com/evmos/evmos/v14/crypto/hd"
+	"golang.org/x/crypto/sha3"
 )
 
 type EthermintKeyPair struct {

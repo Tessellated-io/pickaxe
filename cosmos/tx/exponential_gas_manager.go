@@ -5,9 +5,9 @@ import (
 	"math"
 	"sync"
 
-	"github.com/tessellated-io/pickaxe/log"
-
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
+
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // Default gas factor to use
