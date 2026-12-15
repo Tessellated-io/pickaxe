@@ -7,6 +7,8 @@ import (
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
 	"github.com/cosmos/cosmos-sdk/types/tx/signing"
 	txauth "github.com/cosmos/cosmos-sdk/x/auth/tx"
+
+	coregrpc "github.com/tessellated-io/fractal/core/grpc"
 )
 
 func SendMessages(
@@ -20,10 +22,11 @@ func SendMessages(
 	gasFactor float64,
 	gasPrice float64,
 	feeDenom string,
+	connectionPool *coregrpc.ConnectionPool,
 ) (*txtypes.BroadcastTxResponse, error) {
 	// Get account data
 	address := signer.GetAddress(addressPrefix)
-	accountData, err := getAccountData(nodeGrpcUri, address, cdc)
+	accountData, err := getAccountData(nodeGrpcUri, address, cdc, connectionPool)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +53,7 @@ func SendMessages(
 	}
 
 	// Simulate the tx
-	simulationResult, err := simulateTx(txb.GetTx(), gasFactor, nodeGrpcUri, txConfig)
+	simulationResult, err := simulateTx(txb.GetTx(), gasFactor, nodeGrpcUri, txConfig, connectionPool)
 	if err != nil {
 		return nil, err
 	}
@@ -70,5 +73,5 @@ func SendMessages(
 		panic(err)
 	}
 
-	return broadcastTx(signedTx, broadcastMode, nodeGrpcUri)
+	return broadcastTx(signedTx, broadcastMode, nodeGrpcUri, connectionPool)
 }

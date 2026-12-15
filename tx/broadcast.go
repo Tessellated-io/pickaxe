@@ -5,16 +5,17 @@ import (
 
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
 
-	"github.com/tessellated-io/pickaxe/grpc"
+	coregrpc "github.com/tessellated-io/fractal/core/grpc"
 )
 
 func broadcastTx(
 	txBytes []byte,
 	broadcastMode txtypes.BroadcastMode,
 	nodeGrpcUri string,
+	connectionPool *coregrpc.ConnectionPool,
 ) (*txtypes.BroadcastTxResponse, error) {
 	// Connect to gRPC
-	conn, err := grpc.GetGrpcConnection(nodeGrpcUri)
+	conn, err := connectionPool.Dial(nodeGrpcUri)
 	if err != nil {
 		return nil, err
 	}
