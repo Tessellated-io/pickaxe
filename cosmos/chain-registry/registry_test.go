@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/tessellated-io/fractal/core/log"
 	registry "github.com/tessellated-io/pickaxe/cosmos/chain-registry"
-	"github.com/tessellated-io/pickaxe/log"
 )
 
 const (
