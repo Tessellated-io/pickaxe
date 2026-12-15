@@ -8,7 +8,7 @@ import (
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
 	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
 
-	"github.com/tessellated-io/pickaxe/grpc"
+	coregrpc "github.com/tessellated-io/fractal/core/grpc"
 )
 
 type simulationResult struct {
@@ -20,9 +20,10 @@ func simulateTx(
 	gasFactor float64,
 	nodeGrpcUri string,
 	txConfig client.TxConfig,
+	connectionPool *coregrpc.ConnectionPool,
 ) (*simulationResult, error) {
 	// Connect to gRPC
-	conn, err := grpc.GetGrpcConnection(nodeGrpcUri)
+	conn, err := connectionPool.Dial(nodeGrpcUri)
 	if err != nil {
 		return nil, err
 	}

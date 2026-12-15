@@ -6,7 +6,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/codec"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 
-	"github.com/tessellated-io/pickaxe/grpc"
+	coregrpc "github.com/tessellated-io/fractal/core/grpc"
 )
 
 type accountData struct {
@@ -15,9 +15,9 @@ type accountData struct {
 	Sequence      uint64
 }
 
-func getAccountData(nodeGrpcUri, address string, cdc *codec.ProtoCodec) (*accountData, error) {
+func getAccountData(nodeGrpcUri string, address string, cdc *codec.ProtoCodec, connectionPool *coregrpc.ConnectionPool) (*accountData, error) {
 	// Connect to gRPC
-	conn, err := grpc.GetGrpcConnection(nodeGrpcUri)
+	conn, err := connectionPool.Dial(nodeGrpcUri)
 	if err != nil {
 		return nil, err
 	}

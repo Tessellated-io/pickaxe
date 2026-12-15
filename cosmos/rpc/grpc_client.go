@@ -15,9 +15,9 @@ import (
 	distributiontypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 
+	coregrpc "github.com/tessellated-io/fractal/core/grpc"
 	"github.com/tessellated-io/pickaxe/arrays"
 	"github.com/tessellated-io/pickaxe/cosmos/util"
-	"github.com/tessellated-io/pickaxe/grpc"
 	"github.com/tessellated-io/pickaxe/log"
 )
 
@@ -48,8 +48,8 @@ type paginatedRpcResponse[dataType any] struct {
 var _ RpcClient = (*grpcClient)(nil)
 
 // NewRpcClient makes a new RpcClient.
-func NewGrpcClient(nodeGrpcUri string, cdc *codec.ProtoCodec, log *log.Logger) (RpcClient, error) {
-	conn, err := grpc.GetGrpcConnection(nodeGrpcUri)
+func NewGrpcClient(nodeGrpcUri string, connectionPool *coregrpc.ConnectionPool, cdc *codec.ProtoCodec, log *log.Logger) (RpcClient, error) {
+	conn, err := connectionPool.Dial(nodeGrpcUri)
 	if err != nil {
 		log.Error("Unable to connect to gRPC", "grpc_url", nodeGrpcUri)
 		return nil, err
