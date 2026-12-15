@@ -15,7 +15,7 @@ type accountData struct {
 	Sequence      uint64
 }
 
-func getAccountData(nodeGrpcUri string, address string, cdc *codec.ProtoCodec, connectionPool *coregrpc.ConnectionPool) (*accountData, error) {
+func getAccountData(nodeGrpcUri, address string, cdc *codec.ProtoCodec, connectionPool *coregrpc.ConnectionPool) (*accountData, error) {
 	// Connect to gRPC
 	conn, err := connectionPool.Dial(nodeGrpcUri)
 	if err != nil {
