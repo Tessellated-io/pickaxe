@@ -7,7 +7,6 @@ require (
 	github.com/btcsuite/btcd/btcec/v2 v2.3.2
 	github.com/cometbft/cometbft v0.37.2
 	github.com/cosmos/cosmos-sdk v0.47.4
-	github.com/dpotapov/slogpfx v0.0.0-20230917063348-41a73c95c536
 	github.com/evmos/evmos/v14 v14.0.0
 	github.com/stretchr/testify v1.11.1
 	github.com/tessellated-io/fractal/core v0.11.0
@@ -49,6 +48,7 @@ require (
 	github.com/dgraph-io/badger/v2 v2.2007.4 // indirect
 	github.com/dgraph-io/ristretto v0.1.1 // indirect
 	github.com/dgryski/go-farm v0.0.0-20200201041132-a6ae2369ad13 // indirect
+	github.com/dpotapov/slogpfx v0.0.0-20230917063348-41a73c95c536 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/dvsekhvalnov/jose2go v1.13.0 // indirect
 	github.com/ethereum/go-ethereum v1.11.5 // indirect
