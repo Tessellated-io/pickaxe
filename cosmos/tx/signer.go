@@ -13,8 +13,6 @@ func GetSoftSigner(slip44 uint, mnemonic string) (crypto.BytesSigner, error) {
 		return crypto.NewKeyPairFromMnemonic(mnemonic, 564), nil
 	case 118:
 		return crypto.NewCosmosKeyPairFromMnemonic(mnemonic), nil
-	case 60:
-		return crypto.NewEthermintKeyPairFromMnemonic(mnemonic), nil
 	}
 
 	return nil, fmt.Errorf("unknown slip44 value: %d", slip44)
