@@ -17,7 +17,6 @@ func NewOfflineChainRegistry() *OfflineChainRegistry {
 
 	chainRegistry.addToRegistry("axelar", "axelar-dojo-1", "axelar", "uaxl", 6, "axelar-validator.tessageo.net:9090")
 	chainRegistry.addToRegistry("cosmoshub", "cosmoshub-4", "cosmos", "uatom", 6, "cosmos-validator.tessageo.net:9090")
-	chainRegistry.addToRegistry("evmos", "evmos_9001-2", "evmos", "aevmos", 18, "evmos-validator.tessageo.net:9090")
 	chainRegistry.addToRegistry("gravitybridge", "gravity-bridge-3", "gravity", "ugraviton", 6, "gravity-validator.tessageo.net:9090")
 	chainRegistry.addToRegistry("juno", "juno-1", "juno", "ujuno", 6, "juno-validator.tessageo.net:9090")
 	chainRegistry.addToRegistry("mars", "mars-1", "mars", "umars", 6, "mars-validator.tessageo.net:9090")
