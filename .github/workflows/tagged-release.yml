@@ -50,6 +50,6 @@ jobs:
               {} +
 
       - name: Push release notes to github
-        uses: tessellated-io/github-actions/github/create-release@v1
+        uses: ./.private-actions/github/create-release
         with:
           tag: ${{ github.ref_name }}
