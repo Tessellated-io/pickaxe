@@ -8,7 +8,7 @@ import (
 
 	"github.com/cometbft/cometbft/libs/os"
 
-	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/fractal/core/log"
 )
 
 // normalizeConfigFile loads a config file from a short path (ex. ~/.restake/config.yml => /home/tessellated/.restake/config.yml)

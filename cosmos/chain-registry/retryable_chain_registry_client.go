@@ -7,7 +7,7 @@ import (
 
 	retry "github.com/avast/retry-go/v4"
 
-	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/fractal/core/log"
 )
 
 // Implements a retryable and returns the last error

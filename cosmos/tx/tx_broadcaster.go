@@ -11,9 +11,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/tessellated-io/fractal/core/log"
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
 	"github.com/tessellated-io/pickaxe/crypto"
-	"github.com/tessellated-io/pickaxe/log"
 )
 
 // Broadcaster wraps TxBroadcaster. You probably just want to use NewDefaultBroadcaster.

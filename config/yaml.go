@@ -6,7 +6,7 @@ import (
 
 	"gopkg.in/yaml.v2"
 
-	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/fractal/core/log"
 )
 
 func WriteYamlWithComments(config interface{}, header, filename string, logger *log.Logger) error {

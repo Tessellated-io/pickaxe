@@ -12,7 +12,7 @@ import (
 	authztypes "github.com/cosmos/cosmos-sdk/x/authz"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
-	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/fractal/core/log"
 )
 
 // Implements retryable rpcs and returns the last error
