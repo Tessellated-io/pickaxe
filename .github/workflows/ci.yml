@@ -6,6 +6,8 @@ on:
     tags:
       - "v*"
   pull_request:
+  # Make this callable from the publish workflow as well.
+  workflow_call:
 
 jobs:
   build-pickaxe:
