@@ -1,0 +1,35 @@
+# Tag anything with a v<whatever> as a release.
+name: "Tag"
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  # Grant permission to write to Github's releases page
+  contents: write
+
+jobs:
+  # First run the standard ci
+  ci:
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  # Then create a release
+  create-release:
+    name: "Create Release"
+
+    runs-on: self-hosted
+
+    # Wait for ci to finish
+    needs: ci
+
+    steps:      
+      - name: Checkout the repository
+        uses: actions/checkout@v7
+
+      - name: Push release notes to github
+        uses: tessellated-io/github-actions/github/create-release@v1
+        with:
+          tag: ${{ github.ref_name }}
