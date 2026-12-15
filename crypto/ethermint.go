@@ -6,7 +6,7 @@ import (
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/bech32"
-	"github.com/evmos/evmos/v14/crypto/hd"
+	"github.com/evmos/evmos/v20/crypto/hd"
 	"golang.org/x/crypto/sha3"
 )
 
