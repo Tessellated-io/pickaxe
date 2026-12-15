@@ -1,0 +1,55 @@
+# Tag anything with a v<whatever> as a release.
+name: "Tag"
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  # Grant permission to write to Github's releases page
+  contents: write
+
+jobs:
+  # First run the standard ci
+  ci:
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  # Then create a release
+  create-release:
+    name: "Create Release"
+
+    runs-on: self-hosted
+
+    # Wait for ci to finish
+    needs: ci
+
+    steps:      
+      - name: Checkout the repository
+        uses: actions/checkout@v7
+
+      # Use private tessellated-io/github-actions@v1. Public repos can't access private actions, so clone the actions repo locally and
+      # rewrite references to point the actions correctly
+      - name: Checkout private actions
+        uses: actions/checkout@v7
+        with:
+          repository: tessellated-io/github-actions
+          ref: v1
+          token: ${{ secrets.GH_ACCESS_TOKEN }}
+          path: .private-actions
+          persist-credentials: false
+
+      - name: Rewrite private action references
+        shell: bash
+        run: |
+          find .private-actions -type f \
+            \( -name action.yml -o -name action.yaml \) \
+            -exec sed -i -E \
+              's#(uses:[[:space:]]*)\$/#\1./.private-actions/#g' \
+              {} +
+
+      - name: Push release notes to github
+        uses: ./.private-actions/github/create-release
+        with:
+          tag: ${{ github.ref_name }}
