@@ -16,9 +16,9 @@ import (
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 
 	coregrpc "github.com/tessellated-io/fractal/core/grpc"
+	"github.com/tessellated-io/fractal/core/log"
 	"github.com/tessellated-io/pickaxe/arrays"
 	"github.com/tessellated-io/pickaxe/cosmos/util"
-	"github.com/tessellated-io/fractal/core/log"
 )
 
 // Page size to use
