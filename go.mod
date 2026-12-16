@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/avast/retry-go/v4 v4.5.0
-	github.com/cometbft/cometbft v0.37.2
+	github.com/cometbft/cometbft v1.0.1
 	github.com/cosmos/cosmos-sdk v0.47.4
 	github.com/stretchr/testify v1.11.1
 	github.com/tessellated-io/fractal/core v0.11.0
