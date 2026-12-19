@@ -7,7 +7,7 @@ require (
 	github.com/cometbft/cometbft v0.37.2
 	github.com/cosmos/cosmos-sdk v0.47.4
 	github.com/stretchr/testify v1.12.1
-	github.com/tessellated-io/fractal/core v0.23.12
+	github.com/tessellated-io/fractal/core v0.23.13
 	google.golang.org/grpc v1.85.0
 	gopkg.in/yaml.v2 v2.4.0
 )
