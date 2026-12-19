@@ -556,8 +556,8 @@ github.com/syndtr/goleveldb v1.0.1-0.20220721030215-126854af5e6d h1:vfofYNRScrDd
 github.com/syndtr/goleveldb v1.0.1-0.20220721030215-126854af5e6d/go.mod h1:RRCYJbIwD5jmqPI9XoAFR0OcDxqUctll6zUj/+B4S48=
 github.com/tendermint/go-amino v0.16.0 h1:GyhmgQKvqF82e2oZeuMSp9JTN0N09emoSZlb2lyGa2E=
 github.com/tendermint/go-amino v0.16.0/go.mod h1:TQU0M1i/ImAo+tYpZi73AU3V/dKeCoMC9Sphe2ZwGME=
-github.com/tessellated-io/fractal/core v0.23.12 h1:WVMSRuM7LTzwKDdGFipP9282XH2Qi2SKqhgeIkSdfos=
-github.com/tessellated-io/fractal/core v0.23.12/go.mod h1:gZ9DGIjUl7EZd2kotRThw9Vdh7k0alPmnas+1FtcqJ0=
+github.com/tessellated-io/fractal/core v0.23.13 h1:2vwl85qSxmxmC6D8jGp2GrkNUQQXjDeJ0ZTArzDHuSU=
+github.com/tessellated-io/fractal/core v0.23.13/go.mod h1:gZ9DGIjUl7EZd2kotRThw9Vdh7k0alPmnas+1FtcqJ0=
 github.com/tidwall/btree v1.6.0 h1:LDZfKfQIBHGHWSwckhXI0RPSXzlo+KYdjK7FWSqOzzg=
 github.com/tidwall/btree v1.6.0/go.mod h1:twD9XRA5jj9VUQGELzDO4HPQTNJsoWWfYEL+EUQ2cKY=
 github.com/tv42/httpunix v0.0.0-20150427012821-b75d8614f926/go.mod h1:9ESjWnEqriFuLhtthL60Sar/7RFoluCcXsuvEwTV5KM=
