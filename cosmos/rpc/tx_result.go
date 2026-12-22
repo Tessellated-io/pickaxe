@@ -38,9 +38,11 @@ func newIncludedTxResult(
 	code uint32,
 	codespace string,
 	rawLog string,
-	gasWanted *uint64,
+	gasWanted uint64,
 ) *txResult {
 	stage := TxStageIncluded
+
+	gasWantedCpy := gasWanted
 
 	t := &txResult{
 		stage:     stage,
@@ -48,7 +50,7 @@ func newIncludedTxResult(
 		code:      code,
 		codespace: codespace,
 		rawLog:    rawLog,
-		gasWanted: gasWanted,
+		gasWanted: &gasWantedCpy,
 	}
 	return t
 }

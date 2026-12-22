@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/safeconv"
 	"github.com/tessellated-io/pickaxe/traceid"
 )
 
@@ -80,4 +81,32 @@ func (t *txClient) Simulate(ctx context.Context, txBytes []byte, traceId traceid
 
 	result := newSimulationResult(gasUsed)
 	return result, nil
+}
+
+func (t *txClient) Transaction(ctx context.Context, hash string, traceId traceid.TraceId) (TxResult, error) {
+	logger := t.logger.With("hash", hash, "trace_id", traceId)
+	logger.Debug("getting transaction")
+
+	// Make rpc request
+	req := &txtypes.GetTxRequest{
+		Hash: hash,
+	}
+	resp, err := t.delegate.GetTx(traceid.WithGrpcTraceId(ctx, traceId), req)
+	if err != nil {
+		return nil, fmt.Errorf("unable to get tx %s: %w", err)
+	}
+
+	txResponse := resp.TxResponse
+	if txResponse == nil {
+		return nil, fmt.Errorf("tx request for %s was missing a tx response", hash)
+	}
+
+	gasWanted, err := safeconv.Int64ToUint64(txResponse.GasWanted)
+	if err != nil {
+		return nil, fmt.Errorf("unable to convert gas wanted for tx %s: %w", hash, err)
+	}
+
+	txResult := newIncludedTxResult(txResponse.TxHash, txResponse.Code, txResponse.Codespace, txResponse.RawLog, gasWanted)
+
+	return txResult, nil
 }
