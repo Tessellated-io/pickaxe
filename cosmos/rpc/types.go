@@ -68,7 +68,13 @@ type TxResult interface {
 	GasWanted() (uint64, bool)
 }
 
-// Banke client is a client for working with the cosmos-sdk bank module
+// AuthClient provides access to the cosmos-sdk auth module.
+type AuthClient interface {
+	// Account gets account details for an address
+	Account(ctx context.Context, address string, traceId traceid.TraceId) (Account, error)
+}
+
+// Bank client is a client for working with the cosmos-sdk bank module
 type BankClient interface {
 	// Balance returns the balance of the given denomination for the specified account.
 	Balance(ctx context.Context, address, denom string, traceId traceid.TraceId) (Coin, error)
