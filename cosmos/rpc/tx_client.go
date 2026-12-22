@@ -93,7 +93,7 @@ func (t *txClient) Transaction(ctx context.Context, hash string, traceId traceid
 	}
 	resp, err := t.delegate.GetTx(traceid.WithGrpcTraceId(ctx, traceId), req)
 	if err != nil {
-		return nil, fmt.Errorf("unable to get tx %s: %w", err)
+		return nil, fmt.Errorf("unable to get tx %s: %w", hash, err)
 	}
 
 	txResponse := resp.TxResponse

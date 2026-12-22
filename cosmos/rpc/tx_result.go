@@ -42,15 +42,13 @@ func newIncludedTxResult(
 ) *txResult {
 	stage := TxStageIncluded
 
-	gasWantedCpy := gasWanted
-
 	t := &txResult{
 		stage:     stage,
 		hash:      hash,
 		code:      code,
 		codespace: codespace,
 		rawLog:    rawLog,
-		gasWanted: &gasWantedCpy,
+		gasWanted: &gasWanted,
 	}
 	return t
 }
