@@ -5,19 +5,18 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-)
 
-// Logger is the subset of structured logging methods used by SafeWrite.
-type Logger interface {
-	Info(msg string, args ...any)
-	Warn(msg string, args ...any)
-}
+	"github.com/tessellated-io/pickaxe/log"
+)
 
 // SafeWrite creates a file with permissions 0o600 before umask. It leaves any
 // existing entry, including a symlink, untouched and returns nil. The parent
-// directory must already exist and support hard links. Pass a nil logger to
-// suppress logging.
-func SafeWrite(path string, contents []byte, logger Logger) error {
+// directory must already exist and support hard links. A logger is required.
+func SafeWrite(path string, contents []byte, logger *log.Logger) error {
+	if logger == nil || logger.Logger == nil {
+		return errors.New("SafeWrite requires an initialized logger")
+	}
+
 	normalized, err := NormalizePath(path)
 	if err != nil {
 		return err
@@ -28,9 +27,6 @@ func SafeWrite(path string, contents []byte, logger Logger) error {
 		return err
 	}
 
-	if logger == nil {
-		return nil
-	}
 	if created {
 		logger.Info("wrote file", "file", normalized)
 	} else {

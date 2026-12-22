@@ -23,7 +23,8 @@ func TestSafeWrite(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	var logs bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	logger := log.Default()
+	logger.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 	path := filepath.Join(home, "config.yml")
 
 	require.NoError(t, file.SafeWrite("~/config.yml", []byte("original"), logger))
@@ -57,18 +58,19 @@ func TestSafeWrite_EmptyFile(t *testing.T) {
 
 func TestSafeWrite_ExistingEntries(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, file.SafeWrite(dir, []byte("data"), nil))
+	logger := log.NewLogger("silent")
+	require.NoError(t, file.SafeWrite(dir, []byte("data"), logger))
 	require.DirExists(t, dir)
 
 	target := filepath.Join(dir, "target")
 	link := filepath.Join(dir, "link")
 	require.NoError(t, os.Symlink(target, link))
 
-	require.NoError(t, file.SafeWrite(link, []byte("data"), nil))
+	require.NoError(t, file.SafeWrite(link, []byte("data"), logger))
 	assert.NoFileExists(t, target)
 
 	require.NoError(t, os.WriteFile(target, []byte("original"), 0o600))
-	require.NoError(t, file.SafeWrite(link, []byte("replacement"), nil))
+	require.NoError(t, file.SafeWrite(link, []byte("replacement"), logger))
 	data, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, "original", string(data))
@@ -77,20 +79,29 @@ func TestSafeWrite_ExistingEntries(t *testing.T) {
 	assert.Equal(t, target, got)
 }
 
+func TestSafeWrite_RequiresLogger(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	assert.Error(t, file.SafeWrite(path, nil, nil))
+	assert.Error(t, file.SafeWrite(path, nil, &log.Logger{}))
+	assert.NoFileExists(t, path)
+}
+
 func TestSafeWrite_Errors(t *testing.T) {
+	logger := log.NewLogger("silent")
 	missing := filepath.Join(t.TempDir(), "missing", "config.yml")
-	assert.ErrorIs(t, file.SafeWrite(missing, nil, nil), fs.ErrNotExist)
+	assert.ErrorIs(t, file.SafeWrite(missing, nil, logger), fs.ErrNotExist)
 
 	t.Setenv("HOME", "")
 	t.Setenv("USERPROFILE", "")
-	assert.Error(t, file.SafeWrite("~/config.yml", nil, nil))
+	assert.Error(t, file.SafeWrite("~/config.yml", nil, logger))
 }
 
 func TestSafeWrite_ConcurrentWriters(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yml")
 	var logs bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	logger := log.Default()
+	logger.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 
 	const writers = 16
 	start := make(chan struct{})
