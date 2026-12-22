@@ -2,6 +2,7 @@ package crypto
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/cometbft/cometbft/crypto/secp256k1"
@@ -16,12 +17,16 @@ func AddressFromPublicKeyBytes(
 	publicKeyBytes []byte,
 	keyAlgorithm crypto.KeyAlgorithm,
 ) (string, error) {
+	if addressPrefix == "" {
+		return "", errors.New("address prefix cannot be empty")
+	}
+
 	// TODO: support additional key algorithms as they are added
 	switch keyAlgorithm {
 	case crypto.KeyAlgorithmSecp256k1:
 		return addressFromSecp256k1Bytes(ctx, addressPrefix, publicKeyBytes)
 	default:
-		return "", fmt.Errorf("%w: cosmos address derivation for key algorithm %s", errorsx.ErrUnimplemented, &keyAlgorithm)
+		return "", fmt.Errorf("%w: cosmos address derivation for key algorithm %s", errorsx.ErrUnimplemented, keyAlgorithm)
 	}
 }
 
