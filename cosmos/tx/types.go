@@ -10,3 +10,7 @@ import (
 type SimulationManager interface {
 	GasRecommendationForTxBytes(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (uint64, error)
 }
+
+// Builder is a service that can build transactions
+type Builder interface {
+}
