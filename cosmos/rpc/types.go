@@ -89,4 +89,7 @@ type TxClient interface {
 
 	// Simulate simulates the given transaction bytes and returns its gas consumption.
 	Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (SimulationResult, error)
+
+	// Transaction retrieves a transaction from the chain
+	Transaction(ctx context.Context, hash string, traceId traceid.TraceId) (TxResult, error)
 }
