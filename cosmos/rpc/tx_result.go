@@ -100,5 +100,5 @@ func (t *txResult) Stage() TxStage {
 // fmt.Stringer
 
 func (t *txResult) String() string {
-	return fmt.Sprintf("%s<stage=%s, code=%s, codespace=%d, raw_log=%s>", t.hash, t.stage, t.code, t.codespace, t.rawLog)
+	return fmt.Sprintf("%s<stage=%s, code=%d, codespace=%s, raw_log=%s>", t.hash, t.stage, t.code, t.codespace, t.rawLog)
 }

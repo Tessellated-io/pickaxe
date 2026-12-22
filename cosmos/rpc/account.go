@@ -8,7 +8,7 @@ type account struct {
 
 var _ Account = (*account)(nil)
 
-func newAccount(address string, accountNumber uint64, sequence uint64) *account {
+func newAccount(address string, accountNumber, sequence uint64) *account {
 	a := &account{
 		address:       address,
 		accountNumber: accountNumber,
