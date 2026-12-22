@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"fmt"
 
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"google.golang.org/grpc"
@@ -18,7 +19,7 @@ type authClient struct {
 
 var _ AuthClient = (*authClient)(nil)
 
-func NewTxClient(
+func NewAuthClient(
 	conn grpc.ClientConnInterface,
 	logger *log.Logger,
 ) AuthClient {
@@ -34,7 +35,25 @@ func NewTxClient(
 // AuthClient
 
 func (a *authClient) Account(ctx context.Context, address string, traceId traceid.TraceId) (Account, error) {
-	logger := a.logger.With("trace_id", traceId)
+	logger := a.logger.With("address", address, "trace_id", traceId)
 	logger.Debug("retrieving account")
 
+	req := &authtypes.QueryAccountInfoRequest{
+		Address: address,
+	}
+	resp, err := a.delegate.AccountInfo(traceid.WithGrpcTraceId(ctx, traceId), req)
+	if err != nil {
+		return nil, fmt.Errorf("unable to get account for address %s: %w", address, err)
+	}
+
+	info := resp.GetInfo()
+	if info == nil {
+		return nil, fmt.Errorf("missing account info for address %s", address)
+	}
+
+	return newAccount(
+		info.Address,
+		info.AccountNumber,
+		info.Sequence,
+	), nil
 }
