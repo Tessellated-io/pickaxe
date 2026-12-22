@@ -68,7 +68,14 @@ type TxResult interface {
 	GasWanted() (uint64, bool)
 }
 
+// Banke client is a client for working with the cosmos-sdk bank module
+type BankClient interface {
+	// Balance returns the balance of the given denomination for the specified account.
+	Balance(ctx context.Context, address string, denom string, traceId traceid.TraceId) (Coin, error)
+}
+
 // TxClient is a client for working with transactions
 type TxClient interface {
+	// Simulate runs a simulation with the given txBytes against the chain and returns a tx result.
 	Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (SimulationResult, error)
 }
