@@ -208,7 +208,11 @@ func TestValidateAddressPrefix_Invalid(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
+<<<<<<< HEAD
 			assert.Error(t, cosmoscrypto.ValidateAddressPrefix(testCase.prefix))
+=======
+			assert.Error(t, validateAddressPrefix(testCase.prefix))
+>>>>>>> origin/main
 		})
 	}
 }
