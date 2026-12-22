@@ -20,7 +20,7 @@ func AddressFromPublicKeyBytes(
 	keyAlgorithm crypto.KeyAlgorithm,
 ) (string, error) {
 	// Make sure address prefix is valid
-	err := validateAddressPrefix(addressPrefix)
+	err := ValidateAddressPrefix(addressPrefix)
 	if err != nil {
 		return "", err
 	}
@@ -32,6 +32,24 @@ func AddressFromPublicKeyBytes(
 	default:
 		return "", fmt.Errorf("%w: cosmos address derivation for key algorithm %s", errorsx.ErrUnimplemented, keyAlgorithm)
 	}
+}
+
+func ValidateAddressPrefix(addressPrefix string) error {
+	if addressPrefix == "" {
+		return errors.New("address prefix cannot be empty")
+	}
+
+	if len(addressPrefix) > 83 {
+		return fmt.Errorf("address prefix exceeds maximum length: %d", len(addressPrefix))
+	}
+
+	for _, c := range addressPrefix {
+		if c < 33 || c > 126 {
+			return fmt.Errorf("invalid character in address prefix: %q", c)
+		}
+	}
+
+	return nil
 }
 
 func addressFromSecp256k1Bytes(ctx context.Context, addressPrefix string, publicKeyBytes []byte) (string, error) {
@@ -50,22 +68,4 @@ func addressFromSecp256k1Bytes(ctx context.Context, addressPrefix string, public
 		return "", fmt.Errorf("unable to encode account address: %w", err)
 	}
 	return address, nil
-}
-
-func validateAddressPrefix(addressPrefix string) error {
-	if addressPrefix == "" {
-		return errors.New("address prefix cannot be empty")
-	}
-
-	if len(addressPrefix) > 83 {
-		return fmt.Errorf("address prefix exceeds maximum length: %d", len(addressPrefix))
-	}
-
-	for _, c := range addressPrefix {
-		if c < 33 || c > 126 {
-			return fmt.Errorf("invalid character in address prefix: %q", c)
-		}
-	}
-
-	return nil
 }
