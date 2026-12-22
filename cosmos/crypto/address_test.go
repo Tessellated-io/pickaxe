@@ -1,4 +1,4 @@
-package crypto
+package crypto_test
 
 import (
 	"encoding/hex"
@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	cosmoscrypto "github.com/tessellated-io/pickaxe/cosmos/crypto"
 	"github.com/tessellated-io/pickaxe/crypto"
 	"github.com/tessellated-io/pickaxe/errorsx"
 )
@@ -22,7 +23,7 @@ func TestAddressFromPublicKeyBytes(t *testing.T) {
 	publicKey, err := hex.DecodeString(testPublicKey)
 	require.NoError(t, err)
 
-	address, err := AddressFromPublicKeyBytes(
+	address, err := cosmoscrypto.AddressFromPublicKeyBytes(
 		t.Context(),
 		"cosmos",
 		publicKey,
@@ -49,7 +50,7 @@ func TestAddressFromPublicKeyBytes_DifferentPrefixes(t *testing.T) {
 
 	for _, prefix := range prefixes {
 		t.Run(prefix, func(t *testing.T) {
-			address, err := AddressFromPublicKeyBytes(
+			address, err := cosmoscrypto.AddressFromPublicKeyBytes(
 				t.Context(),
 				prefix,
 				publicKey,
@@ -103,7 +104,7 @@ func TestAddressFromPublicKeyBytes_InvalidPublicKey(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			address, err := AddressFromPublicKeyBytes(
+			address, err := cosmoscrypto.AddressFromPublicKeyBytes(
 				t.Context(),
 				"cosmos",
 				testCase.publicKey,
@@ -126,7 +127,7 @@ func TestAddressFromPublicKeyBytes_UnsupportedAlgorithm(t *testing.T) {
 	}
 
 	for _, algorithm := range algorithms {
-		address, err := AddressFromPublicKeyBytes(
+		address, err := cosmoscrypto.AddressFromPublicKeyBytes(
 			t.Context(),
 			"cosmos",
 			publicKey,
@@ -150,7 +151,7 @@ func TestValidateAddressPrefix(t *testing.T) {
 	}
 
 	for _, prefix := range prefixes {
-		assert.NoError(t, validateAddressPrefix(prefix))
+		assert.NoError(t, cosmoscrypto.ValidateAddressPrefix(prefix))
 	}
 }
 
@@ -207,7 +208,7 @@ func TestValidateAddressPrefix_Invalid(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			assert.Error(t, validateAddressPrefix(testCase.prefix))
+			assert.Error(t, cosmoscrypto.ValidateAddressPrefix(testCase.prefix))
 		})
 	}
 }

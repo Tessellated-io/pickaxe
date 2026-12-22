@@ -72,6 +72,9 @@ type TxResult interface {
 type AuthClient interface {
 	// Account gets account details for an address
 	Account(ctx context.Context, address string, traceId traceid.TraceId) (Account, error)
+
+	// Bech32Prefix retrieves the account address prefix used by the chain.
+	Bech32Prefix(ctx context.Context, traceId traceid.TraceId) (string, error)
 }
 
 // Bank client is a client for working with the cosmos-sdk bank module

@@ -8,6 +8,7 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"google.golang.org/grpc"
 
+	"github.com/tessellated-io/pickaxe/cosmos/crypto"
 	"github.com/tessellated-io/pickaxe/log"
 	"github.com/tessellated-io/pickaxe/traceid"
 )
@@ -66,4 +67,22 @@ func (a *authClient) Account(ctx context.Context, address string, traceId tracei
 		info.AccountNumber,
 		info.Sequence,
 	), nil
+}
+
+func (a *authClient) Bech32Prefix(ctx context.Context, traceId traceid.TraceId) (string, error) {
+	logger := a.logger.With("trace_id", traceId)
+	logger.Debug("retrieving bech32 prefix")
+
+	req := &authtypes.Bech32PrefixRequest{}
+	resp, err := a.delegate.Bech32Prefix(traceid.WithGrpcTraceId(ctx, traceId), req)
+	if err != nil {
+		return "", fmt.Errorf("unable to get bech32 prefix: %w", err)
+	}
+
+	prefix := resp.GetBech32Prefix()
+	if err := crypto.ValidateAddressPrefix(prefix); err != nil {
+		return "", fmt.Errorf("invalid bech32 prefix returned by chain: %w", err)
+	}
+
+	return prefix, nil
 }
