@@ -25,13 +25,11 @@ func (k KeyAlgorithm) String() string {
 // encoding.TextMarshaler
 
 func (k KeyAlgorithm) MarshalText() ([]byte, error) {
-	for algorithm := range keyAlgorithmToText {
-		if algorithm == k {
-			return []byte(k.String()), nil
-		}
+	text, ok := keyAlgorithmToText[k]
+	if !ok {
+		return nil, fmt.Errorf("cannot marshal key algorithm: %d", k)
 	}
-
-	return nil, fmt.Errorf("cannot marshal key algorithm: %d", k)
+	return []byte(text), nil
 }
 
 // encoding.TextUnmarshaler
