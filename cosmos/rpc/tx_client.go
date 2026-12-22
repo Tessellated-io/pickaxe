@@ -21,7 +21,7 @@ type txClient struct {
 var _ TxClient = (*txClient)(nil)
 
 func NewTxClient(
-	conn *grpc.ClientConn,
+	conn grpc.ClientConnInterface,
 	logger *log.Logger,
 ) TxClient {
 	delegate := txtypes.NewServiceClient(conn)
@@ -43,7 +43,7 @@ func (t *txClient) Simulate(ctx context.Context, txBytes []byte, traceId traceid
 	req := &txtypes.SimulateRequest{
 		TxBytes: txBytes,
 	}
-	resp, err := t.delegate.Simulate(traceid.AddToGrpcContext(ctx, traceId), req)
+	resp, err := t.delegate.Simulate(traceid.WithGrpcTraceId(ctx, traceId), req)
 	if err != nil {
 		return nil, fmt.Errorf("unable to simulate tx: %w", err)
 	}
@@ -53,8 +53,8 @@ func (t *txClient) Simulate(ctx context.Context, txBytes []byte, traceId traceid
 	if gasInfo == nil {
 		return nil, errors.New("simulation response was missing gas info")
 	}
-	gasWanted := gasInfo.GasWanted
+	gasUsed := gasInfo.GasUsed
 
-	result := newSimulationResult(gasWanted)
+	result := newSimulationResult(gasUsed)
 	return result, nil
 }

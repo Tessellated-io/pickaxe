@@ -6,8 +6,10 @@ import (
 	"google.golang.org/grpc/metadata"
 )
 
-func AddToGrpcContext(ctx context.Context, traceId TraceId) context.Context {
-	md := metadata.New(make(map[string]string))
-	md.Set(TraceIdHeader, string(traceId))
-	return metadata.NewOutgoingContext(ctx, md)
+func WithGrpcTraceId(ctx context.Context, traceId TraceId) context.Context {
+	return metadata.AppendToOutgoingContext(
+		ctx,
+		TraceIdHeader,
+		string(traceId),
+	)
 }
