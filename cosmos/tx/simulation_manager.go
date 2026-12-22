@@ -2,6 +2,8 @@ package tx
 
 import (
 	"context"
+	"fmt"
+	"math"
 
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
 	"github.com/tessellated-io/pickaxe/log"
@@ -21,14 +23,18 @@ func NewSimulationManager(
 	txClient rpc.TxClient,
 	gasFactor float64,
 	logger *log.Logger,
-) SimulationManager {
+) (SimulationManager, error) {
+	if gasFactor <= 0 || math.IsNaN(gasFactor) || math.IsInf(gasFactor, 0) {
+		return nil, fmt.Errorf("invalid gas factor: %f", gasFactor)
+	}
+
 	s := &simulationManager{
 		txClient:  txClient,
 		gasFactor: gasFactor,
 		logger:    logger.With("gas_factor", gasFactor, "module", "cosmos_simulation_manager"),
 	}
 
-	return s
+	return s, nil
 }
 
 // SimulationManager
@@ -42,7 +48,7 @@ func (s *simulationManager) GasRecommendationForTxBytes(ctx context.Context, txB
 	}
 	simGasUsed := result.GasUsed()
 
-	gasRecommendation := uint64(float64(simGasUsed) * s.gasFactor)
+	gasRecommendation := uint64(math.Ceil(float64(simGasUsed) * s.gasFactor))
 	logger.Debug("recommending gas", "simulation_result", simGasUsed, "recommendation", gasRecommendation)
 
 	return gasRecommendation, nil
