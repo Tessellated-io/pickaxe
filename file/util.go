@@ -7,8 +7,10 @@ import (
 	"strings"
 )
 
-// NormalizePath expands the home directory and resolves a path
-// to a clean, absolute path.
+// NormalizePath returns a clean, absolute path.
+// It expands "~" and "~/" using the current user's home directory.
+// An empty path resolves to the current working directory.
+// It does not resolve symbolic links or require the path to exist.
 func NormalizePath(path string) (string, error) {
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		home, err := os.UserHomeDir()
