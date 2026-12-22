@@ -7,6 +7,7 @@ import (
 
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
 	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/safeconv"
 	"github.com/tessellated-io/pickaxe/traceid"
 )
 
@@ -48,7 +49,10 @@ func (s *simulationManager) GasRecommendationForTxBytes(ctx context.Context, txB
 	}
 	simGasUsed := result.GasUsed()
 
-	gasRecommendation := uint64(math.Ceil(float64(simGasUsed) * s.gasFactor))
+	gasRecommendation, err := safeconv.Float64ToUint64(math.Ceil(float64(simGasUsed) * s.gasFactor))
+	if err != nil {
+		return 0, fmt.Errorf("unable to scale gas recommendation: %w", err)
+	}
 	logger.Debug("recommending gas", "simulation_result", simGasUsed, "recommendation", gasRecommendation)
 
 	return gasRecommendation, nil
