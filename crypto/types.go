@@ -14,5 +14,5 @@ type Signer interface {
 	// Sign signs the given message using ECDSA with SHA-256.
 	// The message must be unhashed. The signature is returned
 	// as the 64-byte concatenation of R and S.
-	Sign(ctx context.Context, digest []byte, traceId traceid.TraceId) ([]byte, error)
+	Sign(ctx context.Context, message []byte, traceId traceid.TraceId) ([]byte, error)
 }
