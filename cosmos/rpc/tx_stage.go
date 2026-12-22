@@ -27,12 +27,11 @@ func (t TxStage) String() string {
 // encoding.TextMarshaler
 
 func (t TxStage) MarshalText() ([]byte, error) {
-	switch t {
-	case TxStageUnknown, TxStageBroadcast, TxStageIncluded:
-		return []byte(t.String()), nil
-	default:
-		return nil, fmt.Errorf("cannot marshal tx stage: %s", t)
+	text, ok := txStageToText[t]
+	if !ok {
+		return nil, fmt.Errorf("cannot marshal tx stage: %d", t)
 	}
+	return []byte(text), nil
 }
 
 // encoding.TextUnmarshaler
