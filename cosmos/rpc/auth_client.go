@@ -8,6 +8,7 @@ import (
 
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"google.golang.org/grpc"
+	"tailscale.com/util/singleflight"
 
 	"github.com/tessellated-io/pickaxe/cosmos/crypto"
 	"github.com/tessellated-io/pickaxe/log"
@@ -17,8 +18,9 @@ import (
 type authClient struct {
 	delegate authtypes.QueryClient
 
-	addressPrefix   string
-	addressPrefixMu *sync.RWMutex
+	addressPrefix             string
+	addressPrefixMu           *sync.RWMutex
+	addressPrefixSingleFlight *singleflight.Group[string, string]
 
 	logger *log.Logger
 }
@@ -34,8 +36,9 @@ func NewAuthClient(
 	t := &authClient{
 		delegate: delegate,
 
-		addressPrefix:   "", // initially empty
-		addressPrefixMu: &sync.RWMutex{},
+		addressPrefix:             "", // initially empty
+		addressPrefixMu:           &sync.RWMutex{},
+		addressPrefixSingleFlight: &singleflight.Group[string, string]{},
 
 		logger: logger.With("module", "cosmos_rpc_auth_client"),
 	}
@@ -87,22 +90,33 @@ func (a *authClient) Bech32Prefix(ctx context.Context, traceId traceid.TraceId) 
 		return addressPrefix, nil
 	}
 
-	// Lock for fetch and double check no one else beat us
-	a.addressPrefixMu.Lock()
-	defer a.addressPrefixMu.Unlock()
+	// Function to pass to single flight:
+	// - Fetch the address prefix
+	// - Lock and cache the prefix
+	singleFlightKey := "address_prefix"
+	singleFlightFn := func(ctx context.Context) (string, error) {
+		addressPrefix, err := a.fetchBech32Prefix(ctx, traceId)
+		if err != nil {
+			return "", err
+		}
 
-	if a.addressPrefix != "" {
+		a.addressPrefixMu.Lock()
+		defer a.addressPrefixMu.Unlock()
+		a.addressPrefix = addressPrefix
+
 		return a.addressPrefix, nil
 	}
 
-	// Fetch address prefix and cache
-	addressPrefix, err := a.fetchBech32Prefix(ctx, traceId)
-	if err != nil {
-		return "", err
+	resultCh := a.addressPrefixSingleFlight.DoChanContext(ctx, singleFlightKey, singleFlightFn)
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case result := <-resultCh:
+		if result.Err != nil {
+			return "", result.Err
+		}
+		return result.Val, nil
 	}
-	a.addressPrefix = addressPrefix
-
-	return addressPrefix, nil
 }
 
 // Helpers
