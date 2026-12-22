@@ -1,6 +1,6 @@
 module github.com/tessellated-io/pickaxe
 
-go 1.26.11
+go 1.27
 
 require (
 	github.com/dpotapov/slogpfx v0.0.0-20230917063348-41a73c95c536
