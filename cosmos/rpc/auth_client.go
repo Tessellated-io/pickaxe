@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"google.golang.org/grpc"
@@ -49,6 +50,15 @@ func (a *authClient) Account(ctx context.Context, address string, traceId tracei
 	info := resp.GetInfo()
 	if info == nil {
 		return nil, fmt.Errorf("missing account info for address %s", address)
+	}
+
+	// Defensive validation
+	if !strings.EqualFold(info.Address, address) {
+		return nil, fmt.Errorf(
+			"unexpected account address: expected %s, got %s",
+			address,
+			info.Address,
+		)
 	}
 
 	return newAccount(
