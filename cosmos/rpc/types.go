@@ -76,6 +76,9 @@ type BankClient interface {
 
 // TxClient is a client for working with transactions
 type TxClient interface {
+	// Broadcasts broadcasts the given transaction bytes to the chain for inclusion
+	Broadcast(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (TxResult, error)
+
 	// Simulate simulates the given transaction bytes and returns its gas consumption.
 	Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (SimulationResult, error)
 }
