@@ -22,7 +22,7 @@ func AddressFromPublicKeyBytes(
 	// Make sure address prefix is valid
 	err := validateAddressPrefix(addressPrefix)
 	if err != nil {
-		return "", errors.New("address prefix cannot be empty")
+		return "", err
 	}
 
 	// TODO: support additional key algorithms as they are added
