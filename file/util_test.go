@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/tessellated-io/pickaxe/file"
 )
 
 func TestNormalizePath(t *testing.T) {
@@ -42,7 +44,7 @@ func TestNormalizePath(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := NormalizePath(tt.path)
+			got, err := file.NormalizePath(tt.path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -58,7 +60,7 @@ func TestNormalizePath(t *testing.T) {
 func TestNormalizePathMissingHome(t *testing.T) {
 	t.Setenv("HOME", "")
 
-	if _, err := NormalizePath("~/foo"); err == nil {
+	if _, err := file.NormalizePath("~/foo"); err == nil {
 		t.Fatal("expected error when HOME is unset")
 	}
 }
