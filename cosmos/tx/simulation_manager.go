@@ -2,11 +2,11 @@ package tx
 
 import (
 	"context"
-	"errors"
 
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
 	"github.com/tessellated-io/pickaxe/log"
 	"github.com/tessellated-io/pickaxe/traceid"
+	"google.golang.org/grpc"
 )
 
 type simulationManager struct {
@@ -16,11 +16,13 @@ type simulationManager struct {
 }
 
 func NewSimulationManager(
-	txClient rpc.TxClient,
+	conn grpc.ClientConnInterface,
 	logger *log.Logger,
 ) SimulationManager {
+	delegate := rpc.NewTxClient(conn, logger)
+
 	s := &simulationManager{
-		txClient: txClient,
+		txClient: delegate,
 		logger:   logger.With("module", "cosmos_simulation_manager"),
 	}
 
@@ -29,11 +31,9 @@ func NewSimulationManager(
 
 // SimulationManager
 
-func (s *simulationManager) Simulate(ctx context.Context, traceId traceid.TraceId) (rpc.TxResult, error) {
+func (s *simulationManager) Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (rpc.SimulationResult, error) {
 	logger := s.logger.With("trace_id", traceId)
 	logger.Debug("simulating transaction")
 
-	
-
-	return nil, errors.New("todo")
+	return s.txClient.Simulate(ctx, txBytes, traceId)
 }

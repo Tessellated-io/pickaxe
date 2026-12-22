@@ -72,7 +72,3 @@ type TxResult interface {
 type TxClient interface {
 	Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (SimulationResult, error)
 }
-
-// TxClient is a client for working with transactions
-type TxClient interface {
-}

@@ -13,5 +13,5 @@ type Tx interface {
 
 // SimulationManager is a service that can simulate transactions
 type SimulationManager interface {
-	Simulate(ctx context.Context, traceId traceid.TraceId) (rpc.TxResult, error)
+	Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (rpc.SimulationResult, error)
 }
