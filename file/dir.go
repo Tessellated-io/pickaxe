@@ -7,13 +7,16 @@ import (
 	"os"
 )
 
-func CreateDirectoryIfNeeded(configurationDirectory string) error {
-	expanded, err := NormalizePath(configurationDirectory)
+// CreateDirectoryIfNeeded creates the directory and any missing parents
+// with permissions 0o755 before umask. If the directory already exists,
+// it returns nil. If the path exists as a file, it returns ErrIsFile.
+func CreateDirectoryIfNeeded(path string) error {
+	normalized, err := NormalizePath(path)
 	if err != nil {
 		return err
 	}
 
-	exists, err := DirExists(expanded)
+	exists, err := DirExists(normalized)
 	if err != nil {
 		return err
 	}
@@ -21,12 +24,7 @@ func CreateDirectoryIfNeeded(configurationDirectory string) error {
 		return nil
 	}
 
-	err = os.MkdirAll(expanded, 0o755)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return os.MkdirAll(normalized, 0o755)
 }
 
 // DirExists reports whether path exists and is a directory.
