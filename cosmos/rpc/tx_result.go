@@ -19,7 +19,6 @@ func newBroadcastTxResult(
 	code uint32,
 	codespace string,
 	rawLog string,
-	gasWanted *uint64,
 ) *txResult {
 	stage := TxStageBroadcast
 
@@ -29,7 +28,7 @@ func newBroadcastTxResult(
 		code:      code,
 		codespace: codespace,
 		rawLog:    rawLog,
-		gasWanted: gasWanted,
+		gasWanted: nil,
 	}
 	return t
 }

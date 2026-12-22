@@ -35,6 +35,29 @@ func NewTxClient(
 
 // TxClient
 
+func (t *txClient) Broadcast(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (TxResult, error) {
+	logger := t.logger.With("trace_id", traceId)
+	logger.Debug("broadcasting transaction")
+
+	// Make rpc request
+	req := &txtypes.BroadcastTxRequest{
+		TxBytes: txBytes,
+		Mode:    txtypes.BroadcastMode_BROADCAST_MODE_SYNC,
+	}
+	resp, err := t.delegate.BroadcastTx(traceid.WithGrpcTraceId(ctx, traceId), req)
+	if err != nil {
+		return nil, fmt.Errorf("unable to broadcast tx: %w", err)
+	}
+
+	txResponse := resp.TxResponse
+	if txResponse == nil {
+		return nil, errors.New("broadcast response was missing a tx response")
+	}
+
+	txResult := newBroadcastTxResult(txResponse.TxHash, txResponse.Code, txResponse.Codespace, txResponse.RawLog)
+	return txResult, nil
+}
+
 func (t *txClient) Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (SimulationResult, error) {
 	logger := t.logger.With("trace_id", traceId)
 	logger.Debug("simulating transaction")
