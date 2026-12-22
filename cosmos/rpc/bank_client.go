@@ -47,11 +47,27 @@ func (b *bankClient) Balance(ctx context.Context, address, denom string, traceId
 		return nil, fmt.Errorf("unable to query balance of %s for %s: %w", denom, address, err)
 	}
 
+	// Validate response
 	balance := resp.Balance
 	if balance == nil {
 		return nil, fmt.Errorf("response was missing balance")
 	}
+	amount := balance.Amount.BigInt()
+	if amount == nil {
+		return nil, fmt.Errorf("response was missing balance amount")
+	}
+	if amount.Sign() < 0 {
+		return nil, fmt.Errorf("received negative balance: %s", amount)
+	}
 
-	c := newCoin(resp.Balance.Denom, resp.Balance.Amount.BigInt())
+	if balance.Denom != denom {
+		return nil, fmt.Errorf(
+			"unexpected balance denomination: expected %s, got %s",
+			denom,
+			balance.Denom,
+		)
+	}
+
+	c := newCoin(balance.Denom, amount)
 	return c, nil
 }
