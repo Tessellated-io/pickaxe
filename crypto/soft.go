@@ -20,8 +20,9 @@ type softSigner struct {
 
 var _ Signer = (*softSigner)(nil)
 
-// NewSoftSigner creates a software-backed secp256k1 signer from a BIP39 mnemonic using the BIP44 derivation path m/44'/<coinType>'/0'/0/0.
-func NewSecp256K1SoftSigner(
+// NewSecp256k1SoftSigner creates a software-backed secp256k1 signer from a BIP39 mnemonic using the BIP44 derivation path
+// m/44'/<coinType>'/0'/0/0.
+func NewSecp256k1SoftSigner(
 	mnemonic string,
 	coinType uint32,
 	logger *log.Logger,
