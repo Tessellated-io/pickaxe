@@ -6,8 +6,10 @@ import (
 	"fmt"
 
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
-	"github.com/tessellated-io/pickaxe/log"
 	"google.golang.org/grpc"
+
+	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/traceid"
 )
 
 type txClient struct {
@@ -18,50 +20,41 @@ type txClient struct {
 
 var _ TxClient = (*txClient)(nil)
 
-func newTxClient(
-	conn *grpc.ClientConn,
+func NewTxClient(
+	conn grpc.ClientConnInterface,
 	logger *log.Logger,
 ) TxClient {
 	delegate := txtypes.NewServiceClient(conn)
 
 	t := &txClient{
 		delegate: delegate,
-		logger:   logger.With("cosmos_rpc_tx_client"),
+		logger:   logger.With("module", "cosmos_rpc_tx_client"),
 	}
 	return t
 }
 
 // TxClient
 
-func (t *txClient) Simulate(ctx context.Context, txBytes []byte) error {
-	logger := t.logger.With()
+func (t *txClient) Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (SimulationResult, error) {
+	logger := t.logger.With("trace_id", traceId)
 	logger.Debug("simulating transaction")
 
 	// Make rpc request
 	req := &txtypes.SimulateRequest{
 		TxBytes: txBytes,
 	}
-	resp, err := t.delegate.Simulate(ctx, req)
+	resp, err := t.delegate.Simulate(traceid.WithGrpcTraceId(ctx, traceId), req)
 	if err != nil {
-		return fmt.Errorf("unable to simulate tx: %w", err)
+		return nil, fmt.Errorf("unable to simulate tx: %w", err)
 	}
 
 	// Bundle response to a TxResult
 	gasInfo := resp.GetGasInfo()
 	if gasInfo == nil {
-		return errors.New("simulation response was missing gas info")
+		return nil, errors.New("simulation response was missing gas info")
 	}
-	simResult := resp.GetResult()
-	if simResult == nil {
-		return errors.New("simulation response was missing a result")
-	}
+	gasUsed := gasInfo.GasUsed
 
-	txResult := newSimulationTxResult(
-		hash,
-		code,
-		codespace,
-		rawLog,
-		&gasInfo.GasWanted,
-	)
-
+	result := newSimulationResult(gasUsed)
+	return result, nil
 }

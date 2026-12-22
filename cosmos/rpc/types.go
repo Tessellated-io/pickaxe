@@ -1,8 +1,11 @@
 package rpc
 
 import (
+	"context"
 	"fmt"
 	"math/big"
+
+	"github.com/tessellated-io/pickaxe/traceid"
 )
 
 // Account is an account on a blockchain
@@ -31,6 +34,14 @@ type Coin interface {
 	Amount() *big.Int
 }
 
+// SimulationResult is the result of simulating a transaction
+type SimulationResult interface {
+	fmt.Stringer
+
+	// GasUsed is how much gas the transaction used during simulation
+	GasUsed() uint64
+}
+
 // TxStage is the stage of a transaction
 type TxStage uint8
 
@@ -54,7 +65,12 @@ type TxResult interface {
 	RawLog() string
 
 	// GasWanted returns the requested gas limit and whether it is available.
-	GasWanted() (int64, bool)
+	GasWanted() (uint64, bool)
+}
+
+// TxClient is a client for working with transactions
+type TxClient interface {
+	Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (SimulationResult, error)
 }
 
 // TxClient is a client for working with transactions

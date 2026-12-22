@@ -4,16 +4,14 @@ import "fmt"
 
 const (
 	TxStageUnknown TxStage = iota
-	TxStageSimulation
 	TxStageBroadcast
 	TxStageIncluded
 )
 
 var txStageToText = map[TxStage]string{
-	TxStageUnknown:    "tx_stage_unknown",
-	TxStageSimulation: "tx_stage_simulation",
-	TxStageBroadcast:  "tx_stage_broadcast",
-	TxStageIncluded:   "tx_stage_included",
+	TxStageUnknown:   "tx_stage_unknown",
+	TxStageBroadcast: "tx_stage_broadcast",
+	TxStageIncluded:  "tx_stage_included",
 }
 
 // fmt.Stringer
@@ -30,7 +28,7 @@ func (t TxStage) String() string {
 
 func (t TxStage) MarshalText() ([]byte, error) {
 	switch t {
-	case TxStageUnknown, TxStageSimulation, TxStageBroadcast, TxStageIncluded:
+	case TxStageUnknown, TxStageBroadcast, TxStageIncluded:
 		return []byte(t.String()), nil
 	default:
 		return nil, fmt.Errorf("cannot marshal tx stage: %s", t)
