@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"google.golang.org/grpc"
@@ -15,6 +16,9 @@ import (
 
 type authClient struct {
 	delegate authtypes.QueryClient
+
+	addressPrefix   string
+	addressPrefixMu *sync.RWMutex
 
 	logger *log.Logger
 }
@@ -29,7 +33,11 @@ func NewAuthClient(
 
 	t := &authClient{
 		delegate: delegate,
-		logger:   logger.With("module", "cosmos_rpc_auth_client"),
+
+		addressPrefix:   "", // initially empty
+		addressPrefixMu: &sync.RWMutex{},
+
+		logger: logger.With("module", "cosmos_rpc_auth_client"),
 	}
 	return t
 }
@@ -70,6 +78,36 @@ func (a *authClient) Account(ctx context.Context, address string, traceId tracei
 }
 
 func (a *authClient) Bech32Prefix(ctx context.Context, traceId traceid.TraceId) (string, error) {
+	// Fast lock to get cached address prefix, returning it if available.
+	a.addressPrefixMu.RLock()
+	addressPrefix := a.addressPrefix
+	a.addressPrefixMu.RUnlock()
+
+	if addressPrefix != "" {
+		return addressPrefix, nil
+	}
+
+	// Lock for fetch and double check no one else beat us
+	a.addressPrefixMu.Lock()
+	defer a.addressPrefixMu.Unlock()
+
+	if a.addressPrefix != "" {
+		return a.addressPrefix, nil
+	}
+
+	// Fetch address prefix and cache
+	addressPrefix, err := a.fetchBech32Prefix(ctx, traceId)
+	if err != nil {
+		return "", err
+	}
+	a.addressPrefix = addressPrefix
+
+	return addressPrefix, nil
+}
+
+// Helpers
+
+func (a *authClient) fetchBech32Prefix(ctx context.Context, traceId traceid.TraceId) (string, error) {
 	logger := a.logger.With("trace_id", traceId)
 	logger.Debug("retrieving bech32 prefix")
 
