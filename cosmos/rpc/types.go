@@ -82,7 +82,9 @@ type BankClient interface {
 
 // TxClient is a client for working with transactions
 type TxClient interface {
-	// Broadcasts broadcasts the given transaction bytes to the chain for inclusion
+	// Broadcast submits the given transaction bytes and waits for CheckTx.
+	// Callers must inspect TxResult.Code() to determine whether the
+	// transaction was accepted. Acceptance does not guarantee inclusion.
 	Broadcast(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (TxResult, error)
 
 	// Simulate simulates the given transaction bytes and returns its gas consumption.
