@@ -9,7 +9,6 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/tessellated-io/pickaxe/log"
-	"github.com/tessellated-io/pickaxe/safeconv"
 	"github.com/tessellated-io/pickaxe/traceid"
 )
 
@@ -55,12 +54,7 @@ func (t *txClient) Broadcast(ctx context.Context, txBytes []byte, traceId tracei
 		return nil, errors.New("broadcast response was missing a tx response")
 	}
 
-	gasWanted, err := safeconv.Int64ToUint64(txResponse.GasWanted)
-	if err != nil {
-		return nil, fmt.Errorf("unable to convert gas wanted from broadcast result: %w", err)
-	}
-
-	txResult := newBroadcastTxResult(txResponse.TxHash, txResponse.Code, txResponse.Codespace, txResponse.RawLog, &gasWanted)
+	txResult := newBroadcastTxResult(txResponse.TxHash, txResponse.Code, txResponse.Codespace, txResponse.RawLog)
 	return txResult, nil
 }
 
