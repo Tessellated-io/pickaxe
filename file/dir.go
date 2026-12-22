@@ -16,7 +16,7 @@ func DirExists(path string) (bool, error) {
 		return false, err
 	}
 
-	info, err := os.Stat(path)
+	info, err := os.Stat(normalized)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
