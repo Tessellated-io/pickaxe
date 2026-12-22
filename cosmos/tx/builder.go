@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sync"
 
-	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	sdktypes "github.com/cosmos/cosmos-sdk/types"
+	cosmoscrypto "github.com/tessellated-io/pickaxe/cosmos/crypto"
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
 	"github.com/tessellated-io/pickaxe/crypto"
 	"github.com/tessellated-io/pickaxe/log"
@@ -49,9 +49,23 @@ func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Ms
 	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
 	logger.Debug("building transactions from messages")
 
-	publicKey := cryptotypes.PubKey{}
-
+	signerAddress, err := b.getSignerAddress(ctx, traceId)
+	if err != nil {
+		return fmt.Errorf("unable to get signer address when building tx: %w", err)
+	}
 	logger = logger.With("address")
+	logger.Debug("determined signer address")
+
+	signerAccount, err := b.authClient.Account(ctx, signerAddress, traceId)
+	if err != nil {
+		return fmt.Errorf("unable to get signer account for %s when building tx: %w", signerAddress, err)
+	}
+	accountNumber := signerAccount.AccountNumber()
+	sequence := signerAccount.Sequence()
+	logger = logger.With("account", accountNumber, "sequence", sequence)
+	logger.Debug("retrieved signing info for account")
+
+	
 
 }
 
@@ -76,10 +90,30 @@ func (b *builder) getSignerAddress(ctx context.Context, traceId traceid.TraceId)
 		return b.cachedAddress, nil
 	}
 
-	// Get signer pubkey and derive address
+	// Get signer pubkey bytes and key algorithm
 	publicKeyBytes, err := b.signer.PublicKey(ctx, traceId)
 	if err != nil {
 		return "", fmt.Errorf("unable to get public key of signer: %w", err)
 	}
-	
+	keyAlgorithm, err := b.signer.KeyAlgorithm(ctx, traceId)
+	if err != nil {
+		return "", fmt.Errorf("unable to get key algorithm of signer: %w", err)
+	}
+
+	// Get the address prefix for the signer
+	addressPrefix, err := b.authClient.Bech32Prefix(ctx, traceId)
+	if err != nil {
+		return "", fmt.Errorf("unable to get address prefix for signer: %w")
+	}
+
+	// Derive an address
+	address, err := cosmoscrypto.AddressFromPublicKeyBytes(ctx, addressPrefix, publicKeyBytes, keyAlgorithm)
+	if err != nil {
+		return "", fmt.Errorf("unable to derive address for signer: %w", err)
+	}
+
+	// Cache and return
+	b.cachedAddress = address
+
+	return address, nil
 }
