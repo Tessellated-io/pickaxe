@@ -11,8 +11,8 @@ type KeyAlgorithm uint8
 
 // Signer is a signer that can sign bytes
 type Signer interface {
-	// Algorithm is the key algorithm the signer is using (ex. secp256k1, ed25519, etc)
-	Algorithm(ctx context.Context, traceId traceid.TraceId) (KeyAlgorithm, error)
+	// KeyAlgorithm is the key algorithm the signer is using (ex. secp256k1, ed25519, etc)
+	KeyAlgorithm(ctx context.Context, traceId traceid.TraceId) (KeyAlgorithm, error)
 
 	// PublicKey returns the compressed public key.
 	PublicKey(ctx context.Context, traceId traceid.TraceId) ([]byte, error)

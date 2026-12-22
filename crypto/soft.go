@@ -49,7 +49,7 @@ func NewSecp256K1SoftSigner(
 
 // Signer
 
-func (s *softSigner) Algorithm(ctx context.Context, traceId traceid.TraceId) (KeyAlgorithm, error) {
+func (s *softSigner) KeyAlgorithm(ctx context.Context, traceId traceid.TraceId) (KeyAlgorithm, error) {
 	return s.keyAlgorithm, nil
 }
 
