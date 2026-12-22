@@ -6,9 +6,10 @@ import (
 	"fmt"
 
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
+	"google.golang.org/grpc"
+
 	"github.com/tessellated-io/pickaxe/log"
 	"github.com/tessellated-io/pickaxe/traceid"
-	"google.golang.org/grpc"
 )
 
 type txClient struct {
