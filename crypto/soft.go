@@ -30,7 +30,7 @@ func NewSoftSigner(
 	algo := hd.Secp256k1
 	derived, err := algo.Derive()(mnemonic, "", path)
 	if err != nil {
-		// Purposefully do not propogate errors, they could contain key material that clients may inadvertently log.
+		// Purposefully do not propagate errors, they could contain key material that clients may inadvertently log.
 		return nil, errors.New("unable to derive private key")
 	}
 
