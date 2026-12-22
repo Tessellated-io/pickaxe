@@ -9,7 +9,7 @@ import (
 type Account interface {
 	fmt.Stringer
 
-	// Address is the bech64 encoded address of the account, with a prefix
+	// Address is the Bech32 encoded address of the account, with a prefix
 	Address() string
 
 	// AccountNumber is the account number of the account
@@ -26,7 +26,8 @@ type Coin interface {
 	// The denom of the coin
 	Denom() string
 
-	// The amount of the coin
+	// Amount returns the amount in the denomination's base units.
+	// The caller may freely mutate the returned value.
 	Amount() *big.Int
 }
 

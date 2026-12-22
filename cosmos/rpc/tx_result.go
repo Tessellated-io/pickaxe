@@ -9,7 +9,7 @@ type txResult struct {
 	code      uint32
 	codespace string
 	rawLog    string
-	gasWanted int64
+	gasWanted *int64
 }
 
 var _ TxResult = (*txResult)(nil)
@@ -19,42 +19,10 @@ func newSimulationTxResult(
 	code uint32,
 	codespace string,
 	rawLog string,
-	gasWanted int64,
+	gasWanted *int64,
 ) *txResult {
 	stage := TxStageSimulation
-	return newTxResult(stage, hash, code, codespace, rawLog, gasWanted)
-}
 
-func newBroadcastTxResult(
-	hash string,
-	code uint32,
-	codespace string,
-	rawLog string,
-	gasWanted int64,
-) *txResult {
-	stage := TxStageBroadcast
-	return newTxResult(stage, hash, code, codespace, rawLog, gasWanted)
-}
-
-func newIncludedTxResult(
-	hash string,
-	code uint32,
-	codespace string,
-	rawLog string,
-	gasWanted int64,
-) *txResult {
-	stage := TxStageIncluded
-	return newTxResult(stage, hash, code, codespace, rawLog, gasWanted)
-}
-
-func newTxResult(
-	stage TxStage,
-	hash string,
-	code uint32,
-	codespace string,
-	rawLog string,
-	gasWanted int64,
-) *txResult {
 	t := &txResult{
 		stage:     stage,
 		hash:      hash,
@@ -63,7 +31,46 @@ func newTxResult(
 		rawLog:    rawLog,
 		gasWanted: gasWanted,
 	}
+	return t
+}
 
+func newBroadcastTxResult(
+	hash string,
+	code uint32,
+	codespace string,
+	rawLog string,
+	gasWanted *int64,
+) *txResult {
+	stage := TxStageBroadcast
+
+	t := &txResult{
+		stage:     stage,
+		hash:      hash,
+		code:      code,
+		codespace: codespace,
+		rawLog:    rawLog,
+		gasWanted: gasWanted,
+	}
+	return t
+}
+
+func newIncludedTxResult(
+	hash string,
+	code uint32,
+	codespace string,
+	rawLog string,
+	gasWanted *int64,
+) *txResult {
+	stage := TxStageIncluded
+
+	t := &txResult{
+		stage:     stage,
+		hash:      hash,
+		code:      code,
+		codespace: codespace,
+		rawLog:    rawLog,
+		gasWanted: gasWanted,
+	}
 	return t
 }
 
@@ -79,10 +86,10 @@ func (t *txResult) Codespace() string {
 
 func (t *txResult) GasWanted() (int64, bool) {
 	// Broadcasts can be async not contain gas
-	if t.gasWanted == 0 && t.stage == TxStageBroadcast {
+	if t.gasWanted == nil {
 		return 0, false
 	}
-	return t.gasWanted, true
+	return *t.gasWanted, true
 }
 
 func (t *txResult) Hash() string {

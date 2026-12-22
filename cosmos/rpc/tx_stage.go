@@ -30,7 +30,7 @@ func (t TxStage) String() string {
 
 func (t TxStage) MarshalText() ([]byte, error) {
 	switch t {
-	case TxStageUnknown, TxStageBroadcast, TxStageIncluded:
+	case TxStageUnknown, TxStageSimulation, TxStageBroadcast, TxStageIncluded:
 		return []byte(t.String()), nil
 	default:
 		return nil, fmt.Errorf("cannot marshal tx stage: %s", t)
