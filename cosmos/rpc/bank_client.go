@@ -5,9 +5,10 @@ import (
 	"fmt"
 
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
+	"google.golang.org/grpc"
+
 	"github.com/tessellated-io/pickaxe/log"
 	"github.com/tessellated-io/pickaxe/traceid"
-	"google.golang.org/grpc"
 )
 
 type bankClient struct {
@@ -33,7 +34,7 @@ func NewBankClient(
 
 // BankClient
 
-func (b *bankClient) Balance(ctx context.Context, address string, denom string, traceId traceid.TraceId) (Coin, error) {
+func (b *bankClient) Balance(ctx context.Context, address, denom string, traceId traceid.TraceId) (Coin, error) {
 	logger := b.logger.With("address", address, "denom", denom, "trace_id", traceId)
 	logger.Debug("querying address balance")
 
