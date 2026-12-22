@@ -3,8 +3,8 @@ package tx
 import (
 	"context"
 
-	"github.com/tessellated-io/fractal/core/traceid"
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
+	"github.com/tessellated-io/pickaxe/traceid"
 )
 
 // Tx is a transaction

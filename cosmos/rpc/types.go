@@ -56,3 +56,7 @@ type TxResult interface {
 	// GasWanted returns the requested gas limit and whether it is available.
 	GasWanted() (int64, bool)
 }
+
+// TxClient is a client for working with transactions
+type TxClient interface {
+}
