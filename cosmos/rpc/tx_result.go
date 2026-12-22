@@ -85,7 +85,6 @@ func (t *txResult) Codespace() string {
 }
 
 func (t *txResult) GasWanted() (int64, bool) {
-	// Broadcasts can be async not contain gas
 	if t.gasWanted == nil {
 		return 0, false
 	}
