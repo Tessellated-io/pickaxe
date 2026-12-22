@@ -9,37 +9,17 @@ type txResult struct {
 	code      uint32
 	codespace string
 	rawLog    string
-	gasWanted *int64
+	gasWanted *uint64
 }
 
 var _ TxResult = (*txResult)(nil)
-
-func newSimulationTxResult(
-	hash string,
-	code uint32,
-	codespace string,
-	rawLog string,
-	gasWanted *int64,
-) *txResult {
-	stage := TxStageSimulation
-
-	t := &txResult{
-		stage:     stage,
-		hash:      hash,
-		code:      code,
-		codespace: codespace,
-		rawLog:    rawLog,
-		gasWanted: gasWanted,
-	}
-	return t
-}
 
 func newBroadcastTxResult(
 	hash string,
 	code uint32,
 	codespace string,
 	rawLog string,
-	gasWanted *int64,
+	gasWanted *uint64,
 ) *txResult {
 	stage := TxStageBroadcast
 
@@ -59,7 +39,7 @@ func newIncludedTxResult(
 	code uint32,
 	codespace string,
 	rawLog string,
-	gasWanted *int64,
+	gasWanted *uint64,
 ) *txResult {
 	stage := TxStageIncluded
 
@@ -84,7 +64,7 @@ func (t *txResult) Codespace() string {
 	return t.codespace
 }
 
-func (t *txResult) GasWanted() (int64, bool) {
+func (t *txResult) GasWanted() (uint64, bool) {
 	if t.gasWanted == nil {
 		return 0, false
 	}

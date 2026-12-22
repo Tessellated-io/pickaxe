@@ -1,0 +1,59 @@
+package rpc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
+	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/traceid"
+	"google.golang.org/grpc"
+)
+
+type txClient struct {
+	delegate txtypes.ServiceClient
+
+	logger *log.Logger
+}
+
+var _ TxClient = (*txClient)(nil)
+
+func NewTxClient(
+	conn *grpc.ClientConn,
+	logger *log.Logger,
+) TxClient {
+	delegate := txtypes.NewServiceClient(conn)
+
+	t := &txClient{
+		delegate: delegate,
+		logger:   logger.With("module", "cosmos_rpc_tx_client"),
+	}
+	return t
+}
+
+// TxClient
+
+func (t *txClient) Simulate(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (SimulationResult, error) {
+	logger := t.logger.With("trace_id", traceId)
+	logger.Debug("simulating transaction")
+
+	// Make rpc request
+	req := &txtypes.SimulateRequest{
+		TxBytes: txBytes,
+	}
+	resp, err := t.delegate.Simulate(traceid.AddToGrpcContext(ctx, traceId), req)
+	if err != nil {
+		return nil, fmt.Errorf("unable to simulate tx: %w", err)
+	}
+
+	// Bundle response to a TxResult
+	gasInfo := resp.GetGasInfo()
+	if gasInfo == nil {
+		return nil, errors.New("simulation response was missing gas info")
+	}
+	gasWanted := gasInfo.GasWanted
+
+	result := newSimulationResult(gasWanted)
+	return result, nil
+}
