@@ -1,4 +1,4 @@
-package pathutil
+package file_test
 
 import (
 	"os"
