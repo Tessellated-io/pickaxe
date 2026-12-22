@@ -7,6 +7,28 @@ import (
 	"os"
 )
 
+func CreateDirectoryIfNeeded(configurationDirectory string) error {
+	expanded, err := NormalizePath(configurationDirectory)
+	if err != nil {
+		return err
+	}
+
+	exists, err := DirExists(expanded)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+
+	err = os.MkdirAll(expanded, 0o755)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
 // DirExists reports whether path exists and is a directory.
 // It returns an error if path exists but is not a directory,
 // or if its existence cannot be determined.
