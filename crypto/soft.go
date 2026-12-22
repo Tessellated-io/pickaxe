@@ -12,15 +12,17 @@ import (
 )
 
 type softSigner struct {
-	privateKey types.PrivKey
-	logger     *log.Logger
+	keyAlgorithm KeyAlgorithm
+	privateKey   types.PrivKey
+
+	logger *log.Logger
 }
 
 var _ Signer = (*softSigner)(nil)
 
-// NewSoftSigner creates a software-backed secp256k1 signer from a BIP39 mnemonic using the BIP44 derivation path m/44'/<coinType>'/0'/0/0.
-// TODO: Support additional algorithms here.
-func NewSoftSigner(
+// NewSecp256k1SoftSigner creates a software-backed secp256k1 signer from a BIP39 mnemonic using the BIP44 derivation path
+// m/44'/<coinType>'/0'/0/0.
+func NewSecp256k1SoftSigner(
 	mnemonic string,
 	coinType uint32,
 	logger *log.Logger,
@@ -37,7 +39,8 @@ func NewSoftSigner(
 	privateKey := algo.Generate()(derived)
 
 	s := &softSigner{
-		privateKey: privateKey,
+		privateKey:   privateKey,
+		keyAlgorithm: KeyAlgorithmSecp256k1,
 
 		logger: logger.With("module", "soft_signer"),
 	}
@@ -46,6 +49,10 @@ func NewSoftSigner(
 }
 
 // Signer
+
+func (s *softSigner) KeyAlgorithm(ctx context.Context, traceId traceid.TraceId) (KeyAlgorithm, error) {
+	return s.keyAlgorithm, nil
+}
 
 func (s *softSigner) PublicKey(ctx context.Context, traceId traceid.TraceId) ([]byte, error) {
 	return s.privateKey.PubKey().Bytes(), nil
