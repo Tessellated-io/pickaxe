@@ -5,8 +5,9 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/tessellated-io/pickaxe/traceid"
 	"tailscale.com/util/singleflight"
+
+	"github.com/tessellated-io/pickaxe/traceid"
 )
 
 var errAbandoned = errors.New("all callers abandoned fetch")
