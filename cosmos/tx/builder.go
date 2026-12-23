@@ -1,0 +1,202 @@
+package tx
+
+import (
+	"context"
+	"fmt"
+	"sync"
+
+	"cosmossdk.io/client"
+	sdktypes "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/types/tx/signing"
+	cosmoscrypto "github.com/tessellated-io/pickaxe/cosmos/crypto"
+	"github.com/tessellated-io/pickaxe/cosmos/rpc"
+	"github.com/tessellated-io/pickaxe/crypto"
+	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/traceid"
+)
+
+type builder struct {
+	authClient        rpc.AuthClient
+	signer            crypto.Signer
+	simulationManager SimulationManager
+	txConfig          client.TxConfig
+
+	cachedAddress   string
+	cachedAddressMu *sync.RWMutex
+
+	logger *log.Logger
+}
+
+var _ Builder = (*builder)(nil)
+
+func NewBuilder(
+	authClient rpc.AuthClient,
+	signer crypto.Signer,
+	simulationManager SimulationManager,
+	txConfig client.TxConfig,
+	logger *log.Logger,
+) Builder {
+	b := &builder{
+		authClient:        authClient,
+		signer:            signer,
+		simulationManager: simulationManager,
+		txConfig:          txConfig,
+
+		cachedAddress:   "",
+		cachedAddressMu: &sync.RWMutex{},
+
+		logger: logger.With("module", "cosmos_tx_builder"),
+	}
+
+	return b
+}
+
+// Builder
+
+func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Msg, memo string, traceId traceid.TraceId) error {
+	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
+	logger.Debug("building transactions from messages")
+
+	// Get signer address and signing information
+	signerAddress, err := b.getSignerAddress(ctx, traceId)
+	if err != nil {
+		return fmt.Errorf("unable to get signer address when building tx: %w", err)
+	}
+	logger = logger.With("address")
+	logger.Debug("determined signer address")
+
+	signerAccount, err := b.authClient.Account(ctx, signerAddress, traceId)
+	if err != nil {
+		return fmt.Errorf("unable to get signer account for %s when building tx: %w", signerAddress, err)
+	}
+	accountNumber := signerAccount.AccountNumber()
+	sequence := signerAccount.Sequence()
+	logger = logger.With("account", accountNumber, "sequence", sequence)
+	logger.Debug("retrieved signing info for account")
+
+	// Construct the transaction
+	txBuilder := b.txConfig.NewTxBuilder()
+	if err := txBuilder.SetMsgs(msgs...); err != nil {
+		return fmt.Errorf("unable to set transaction messages: %w", err)
+	}
+	txBuilder.SetMemo(memo)
+
+	// Setup signing parameters
+	signMode := signing.SignMode_SIGN_MODE_DIRECT
+	sigData := &signing.SingleSignatureData{
+		SignMode:  signMode,
+		Signature: nil,
+	}
+	sig := signing.SignatureV2{
+		PubKey:   publicKey,
+		Data:     sigData,
+		Sequence: sequence,
+	}
+	if err := txBuilder.SetSignatures(sig); err != nil {
+		return fmt.Errorf("unable to set signer information: %w", err)
+	}
+
+	// Simulate and setup gas parameters
+	unsignedTxBytes, err := b.txConfig.TxEncoder()(txBuilder.GetTx())
+	if err != nil {
+		return fmt.Errorf("unable to encode unsigned transaction: %w", err)
+	}
+	gasLimit, err := b.simulationManager.GasRecommendationForTxBytes(
+		ctx,
+		unsignedTxBytes,
+		traceId,
+	)
+	if err != nil {
+		return fmt.Errorf("unable to estimate gas: %w", err)
+	}
+	txBuilder.SetGasLimit(gasLimit)
+	txBuilder.SetFeeAmount(fees)
+
+	// Sign the transaction
+	signerData := authsigning.SignerData{
+		ChainID:       b.chainID,
+		AccountNumber: accountNumber,
+		Sequence:      sequence,
+		Address:       signerAddress,
+		PubKey:        publicKey,
+	}
+
+	signBytes, err := authsigning.GetSignBytesAdapter(
+		ctx,
+		b.txConfig.SignModeHandler(),
+		signMode,
+		signerData,
+		txBuilder.GetTx(),
+	)
+	if err != nil {
+		return fmt.Errorf("unable to generate sign bytes: %w", err)
+	}
+
+	signature, err := b.signer.Sign(ctx, signBytes, traceId)
+	if err != nil {
+		return fmt.Errorf("unable to sign transaction: %w", err)
+	}
+
+	sigData.Signature = signature
+
+	if err := txBuilder.SetSignatures(sig); err != nil {
+		return fmt.Errorf("unable to set transaction signature: %w", err)
+	}
+
+	// Encode tx bytes
+	txBytes, err := b.txConfig.TxEncoder()(txBuilder.GetTx())
+	if err != nil {
+		return fmt.Errorf("unable to encode signed transaction: %w", err)
+	}
+
+	return txBytes, nil
+}
+
+// Helpers
+
+// getSignerAddress is a thread safe getter for the address from the given signer. It caches the address to prevent rederivation.
+func (b *builder) getSignerAddress(ctx context.Context, traceId traceid.TraceId) (string, error) {
+	// Fast read lock to get the cached value, returning if a cached version exists.
+	b.cachedAddressMu.RLock()
+	cachedAddress := b.cachedAddress
+	b.cachedAddressMu.RUnlock()
+
+	if cachedAddress != "" {
+		return cachedAddress, nil
+	}
+
+	// Lock for setting the address, checking if someone else beat us to caching it.
+	b.cachedAddressMu.Lock()
+	defer b.cachedAddressMu.Unlock()
+
+	if b.cachedAddress != "" {
+		return b.cachedAddress, nil
+	}
+
+	// Get signer pubkey bytes and key algorithm
+	publicKeyBytes, err := b.signer.PublicKey(ctx, traceId)
+	if err != nil {
+		return "", fmt.Errorf("unable to get public key of signer: %w", err)
+	}
+	keyAlgorithm, err := b.signer.KeyAlgorithm(ctx, traceId)
+	if err != nil {
+		return "", fmt.Errorf("unable to get key algorithm of signer: %w", err)
+	}
+
+	// Get the address prefix for the signer
+	addressPrefix, err := b.authClient.Bech32Prefix(ctx, traceId)
+	if err != nil {
+		return "", fmt.Errorf("unable to get address prefix for signer: %w")
+	}
+
+	// Derive an address
+	address, err := cosmoscrypto.AddressFromPublicKeyBytes(ctx, addressPrefix, publicKeyBytes, keyAlgorithm)
+	if err != nil {
+		return "", fmt.Errorf("unable to derive address for signer: %w", err)
+	}
+
+	// Cache and return
+	b.cachedAddress = address
+
+	return address, nil
+}
