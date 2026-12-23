@@ -4,21 +4,20 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"google.golang.org/grpc"
 
 	"github.com/tessellated-io/pickaxe/cosmos/crypto"
 	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/syncx"
 	"github.com/tessellated-io/pickaxe/traceid"
 )
 
 type authClient struct {
 	delegate authtypes.QueryClient
 
-	addressPrefix   string
-	addressPrefixMu *sync.RWMutex
+	bech32Prefix syncx.LazyValue[string]
 
 	logger *log.Logger
 }
@@ -34,11 +33,12 @@ func NewAuthClient(
 	t := &authClient{
 		delegate: delegate,
 
-		addressPrefix:   "", // initially empty
-		addressPrefixMu: &sync.RWMutex{},
-
 		logger: logger.With("module", "cosmos_rpc_auth_client"),
 	}
+
+	// Setup lazy fetchers
+	t.bech32Prefix = syncx.NewLazyValue(t.fetchBech32Prefix)
+
 	return t
 }
 
@@ -78,31 +78,7 @@ func (a *authClient) Account(ctx context.Context, address string, traceId tracei
 }
 
 func (a *authClient) Bech32Prefix(ctx context.Context, traceId traceid.TraceId) (string, error) {
-	// Fast lock to get cached address prefix, returning it if available.
-	a.addressPrefixMu.RLock()
-	addressPrefix := a.addressPrefix
-	a.addressPrefixMu.RUnlock()
-
-	if addressPrefix != "" {
-		return addressPrefix, nil
-	}
-
-	// Lock for fetch and double check no one else beat us
-	a.addressPrefixMu.Lock()
-	defer a.addressPrefixMu.Unlock()
-
-	if a.addressPrefix != "" {
-		return a.addressPrefix, nil
-	}
-
-	// Fetch address prefix and cache
-	addressPrefix, err := a.fetchBech32Prefix(ctx, traceId)
-	if err != nil {
-		return "", err
-	}
-	a.addressPrefix = addressPrefix
-
-	return addressPrefix, nil
+	return a.bech32Prefix.Get(ctx, traceId)
 }
 
 // Helpers
