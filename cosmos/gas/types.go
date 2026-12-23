@@ -12,6 +12,8 @@ type GasParameters interface {
 	Denom() string
 	GasPrice() float64
 	GasFactor() float64
+
+	Clone() GasParameters
 }
 
 // Manager is a service that provides information for using gas on chain.

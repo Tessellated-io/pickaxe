@@ -30,3 +30,7 @@ func (g *gasParameters) GasFactor() float64 {
 func (g *gasParameters) GasPrice() float64 {
 	return g.gasPrice
 }
+
+func (g *gasParameters) Clone() GasParameters {
+	return NewGasParameters(g.gasPrice, g.gasFactor, g.feeDenom)
+}
