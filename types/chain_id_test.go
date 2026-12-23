@@ -60,6 +60,12 @@ func TestChainId_IsEqual(t *testing.T) {
 
 	assert.True(t, chainId.IsEqual(equalChainId))
 	assert.False(t, chainId.IsEqual(differentChainId))
+
+	assert.False(t, chainId.IsEqual(nil))
+
+	differentCase, err := types.NewChainId("CosmosHub-4")
+	require.NoError(t, err)
+	assert.False(t, chainId.IsEqual(differentCase))
 }
 
 func TestChainId_Clone(t *testing.T) {
