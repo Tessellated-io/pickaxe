@@ -135,7 +135,7 @@ func (b *builder) BuildSignedTransaction(
 	}
 
 	// Get gas parameters
-	gasParameters, err := b.gasManager.GasParameters(ctx, chainId, traceId)
+	gasParameters, err := b.gasManager.Parameters(ctx, chainId, traceId)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get gas parameters when building transaction: %w", err)
 	}
