@@ -7,9 +7,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func testGaugeConfig() GaugeConfig {
+	return GaugeConfig{
+		InitialValue:                1,
+		MinimumValue:                0,
+		MaximumValue:                2,
+		ConsecutiveSuccessThreshold: 1,
+		InitialIncreaseFactor:       2,
+		IncreaseFactorIncrease:      1,
+		IncreaseFactorMaximum:       2,
+		MinimumIncrease:             0.25,
+		InitialDecreaseFactor:       2,
+		DecreaseFactorIncrease:      1,
+		DecreaseFactorMaximum:       2,
+	}
+}
+
 func TestNewGauge(t *testing.T) {
 	// A threshold and growth rates of one allow immediate adjustments at fixed factors.
-	g, err := newGauge(0, 0, 2, 1, 2, 1, 0.25, 2, 2, 1, 2)
+	config := testGaugeConfig()
+	config.InitialValue = 0
+	g, err := newGauge(config)
 	require.NoError(t, err)
 	require.Zero(t, g.current())
 
@@ -18,7 +36,10 @@ func TestNewGauge(t *testing.T) {
 	require.Equal(t, 0.25, g.current())
 
 	// A positive floor allows purely multiplicative increases.
-	g, err = newGauge(2, 1, 2, 1, 2, 1, 0, 2, 2, 1, 2)
+	config.MinimumValue = 1
+	config.InitialValue = 2
+	config.MinimumIncrease = 0
+	g, err = newGauge(config)
 	require.NoError(t, err)
 	require.Equal(t, 2.0, g.current())
 	g.success()
@@ -29,7 +50,9 @@ func TestNewGauge(t *testing.T) {
 
 func TestNewGaugeInvalidThreshold(t *testing.T) {
 	for _, threshold := range []int{-1, 0} {
-		g, err := newGauge(1, 0, 2, threshold, 2, 1, 0.25, 2, 2, 1, 2)
+		config := testGaugeConfig()
+		config.ConsecutiveSuccessThreshold = threshold
+		g, err := newGauge(config)
 		require.ErrorContains(t, err, "consecutive success threshold")
 		require.Nil(t, g)
 	}
@@ -39,33 +62,25 @@ func TestNewGaugeInvalidValues(t *testing.T) {
 	// Vary one input at a time, including non-finite values for every float.
 	for _, tc := range []struct {
 		name    string
-		set     func(*gaugeInputs, float64)
+		set     func(*GaugeConfig, float64)
 		invalid []float64
 	}{
-		{"initial value", func(p *gaugeInputs, v float64) { p.initial = v }, []float64{-1, 3}},
-		{"minimum value", func(p *gaugeInputs, v float64) { p.minimum = v }, []float64{-1}},
-		{"maximum value", func(p *gaugeInputs, v float64) { p.maximum = v }, []float64{-1, 0}},
-		{"minimum increase", func(p *gaugeInputs, v float64) { p.minimumIncrease = v }, []float64{-1, 0}},
-		{"initial increase factor", func(p *gaugeInputs, v float64) { p.increase = v }, []float64{0, 1}},
-		{"increase factor growth", func(p *gaugeInputs, v float64) { p.increaseGrowth = v }, []float64{0.9}},
-		{"maximum increase factor", func(p *gaugeInputs, v float64) { p.increaseMax = v }, []float64{1.1}},
-		{"initial decrease factor", func(p *gaugeInputs, v float64) { p.decrease = v }, []float64{0, 1}},
-		{"decrease factor growth", func(p *gaugeInputs, v float64) { p.decreaseGrowth = v }, []float64{0.9}},
-		{"maximum decrease factor", func(p *gaugeInputs, v float64) { p.decreaseMax = v }, []float64{1.1}},
+		{"initial value", func(p *GaugeConfig, v float64) { p.InitialValue = v }, []float64{-1, 3}},
+		{"minimum value", func(p *GaugeConfig, v float64) { p.MinimumValue = v }, []float64{-1}},
+		{"maximum value", func(p *GaugeConfig, v float64) { p.MaximumValue = v }, []float64{-1, 0}},
+		{"minimum increase", func(p *GaugeConfig, v float64) { p.MinimumIncrease = v }, []float64{-1, 0}},
+		{"initial increase factor", func(p *GaugeConfig, v float64) { p.InitialIncreaseFactor = v }, []float64{0, 1}},
+		{"increase factor growth", func(p *GaugeConfig, v float64) { p.IncreaseFactorIncrease = v }, []float64{0.9}},
+		{"maximum increase factor", func(p *GaugeConfig, v float64) { p.IncreaseFactorMaximum = v }, []float64{1.1}},
+		{"initial decrease factor", func(p *GaugeConfig, v float64) { p.InitialDecreaseFactor = v }, []float64{0, 1}},
+		{"decrease factor growth", func(p *GaugeConfig, v float64) { p.DecreaseFactorIncrease = v }, []float64{0.9}},
+		{"maximum decrease factor", func(p *GaugeConfig, v float64) { p.DecreaseFactorMaximum = v }, []float64{1.1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, value := range append(tc.invalid, math.NaN(), math.Inf(1), math.Inf(-1)) {
-				p := gaugeInputs{
-					initial: 1, minimum: 0, maximum: 2, minimumIncrease: 0.01,
-					increase: 1.5, increaseGrowth: 1.2, increaseMax: 2,
-					decrease: 1.25, decreaseGrowth: 1.1, decreaseMax: 1.5,
-				}
-				tc.set(&p, value)
-				g, err := newGauge(
-					p.initial, p.minimum, p.maximum, 3,
-					p.increase, p.increaseGrowth, p.minimumIncrease, p.increaseMax,
-					p.decrease, p.decreaseGrowth, p.decreaseMax,
-				)
+				config := testGaugeConfig()
+				tc.set(&config, value)
+				g, err := newGauge(config)
 				require.ErrorContains(t, err, tc.name, "input %g", value)
 				require.Nil(t, g)
 			}
@@ -73,9 +88,29 @@ func TestNewGaugeInvalidValues(t *testing.T) {
 	}
 }
 
-type gaugeInputs struct {
-	initial, minimum, maximum             float64
-	minimumIncrease                       float64
-	increase, increaseGrowth, increaseMax float64
-	decrease, decreaseGrowth, decreaseMax float64
+func TestGaugeConfiguredAdjustments(t *testing.T) {
+	config := testGaugeConfig()
+	config.MaximumValue = 128
+	config.ConsecutiveSuccessThreshold = 2
+	config.IncreaseFactorIncrease = 2
+	config.IncreaseFactorMaximum = 4
+	config.DecreaseFactorIncrease = 1.5
+	config.DecreaseFactorMaximum = 3
+	g, err := newGauge(config)
+	require.NoError(t, err)
+
+	// Increase by factors of 2, 4 and 4.
+	for _, want := range []float64{2, 8, 32} {
+		g.failure()
+		require.Equal(t, want, g.current())
+	}
+
+	// Wait for two successes, then decrease by factors of 2, 3 and 3.
+	for _, want := range []float64{32, 16, 16.0 / 3, 16.0 / 9} {
+		g.success()
+		require.InDelta(t, want, g.current(), 1e-12)
+	}
+
+	g.failure()
+	require.InDelta(t, 16.0/3, g.current(), 1e-12)
 }

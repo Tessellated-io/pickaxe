@@ -5,106 +5,83 @@ import (
 	"math"
 )
 
-type gauge struct {
-	// Current value
-	value float64
+// GaugeConfig controls how a gas price or gas factor adapts to feedback.
+type GaugeConfig struct {
+	InitialValue float64
+	MinimumValue float64
+	MaximumValue float64
 
-	// Min/max values for the gauge
-	minimumValue float64
-	maximumValue float64
+	// Number of consecutive successes before the first decrease.
+	ConsecutiveSuccessThreshold int
 
-	// Consecutive successes, and the threshold at which to start decreasing
-	consecutiveSuccesses        int
-	consecutiveSuccessThreshold int
+	// After a failed decrease the gauge restores the last successful value.
+	// Otherwise it increases by at least MinimumIncrease, up to MaximumValue.
+	// Each increase multiplies the factor by IncreaseFactorIncrease up to its maximum.
+	InitialIncreaseFactor  float64
+	IncreaseFactorIncrease float64
+	IncreaseFactorMaximum  float64
+	MinimumIncrease        float64
 
-	// Last successful value, to revert to when decrementing gauge
-	lastSuccessfulValue *float64
-
-	// The base amount to lower by, and how much to increase it by on each success
-	decreaseFactorBase     float64
-	currentDecreaseFactor  float64
-	decreaseFactorIncrease float64
-	decreaseFactorMaximum  float64
-
-	// The base amount to raise by, and how much to increase it by on each failure
-	increaseFactorBase     float64
-	currentIncreaseFactor  float64
-	increaseFactorIncrease float64
-	increaseFactorMaximum  float64
-	minimumIncrease        float64
+	// Each decrease divides the value by the current decrease factor, then
+	// multiplies that factor by DecreaseFactorIncrease up to its maximum.
+	InitialDecreaseFactor  float64
+	DecreaseFactorIncrease float64
+	DecreaseFactorMaximum  float64
 }
 
-func newGauge(
-	initialValue float64,
-
-	// Minimum and maximum values for the gauge
-	minimumValue float64,
-	maximumValue float64,
-
-	// How many successes to wait for before attempting to lower the gauge
-	consecutiveSuccessThreshold int,
-
-	// The initial factor to increase by on failures, and how much it should increase for each subsequent failure
-	initialIncreaseFactor float64,
-	increaseFactorIncrease float64,
-	minimumIncrease float64,
-	increaseFactorMaximum float64,
-
-	// The initial factor to decrease by on successes, and how much it should increase for each subsequent success
-	initialDecreaseFactor float64,
-	decreaseFactorIncrease float64,
-	decreaseFactorMaximum float64,
-) (*gauge, error) {
-	if !isFinite(minimumValue) || minimumValue < 0 {
-		return nil, fmt.Errorf("minimum value must be finite and nonnegative: %g", minimumValue)
+// Validate checks the initial value, bounds and adjustment factors.
+func (c GaugeConfig) Validate() error {
+	if !isFinite(c.MinimumValue) || c.MinimumValue < 0 {
+		return fmt.Errorf("minimum value must be finite and nonnegative: %g", c.MinimumValue)
 	}
-	if !isFinite(maximumValue) || maximumValue <= minimumValue {
-		return nil, fmt.Errorf("maximum value must be finite and greater than %g: %g", minimumValue, maximumValue)
+	if !isFinite(c.MaximumValue) || c.MaximumValue <= c.MinimumValue {
+		return fmt.Errorf("maximum value must be finite and greater than %g: %g", c.MinimumValue, c.MaximumValue)
 	}
-	if !isFinite(initialValue) || initialValue < minimumValue || initialValue > maximumValue {
-		return nil, fmt.Errorf("initial value must be in [%g, %g]: %g", minimumValue, maximumValue, initialValue)
+	if !isFinite(c.InitialValue) || c.InitialValue < c.MinimumValue || c.InitialValue > c.MaximumValue {
+		return fmt.Errorf("initial value must be in [%g, %g]: %g", c.MinimumValue, c.MaximumValue, c.InitialValue)
 	}
-	if consecutiveSuccessThreshold < 1 {
-		return nil, fmt.Errorf("consecutive success threshold must be positive: %d", consecutiveSuccessThreshold)
+	if c.ConsecutiveSuccessThreshold < 1 {
+		return fmt.Errorf("consecutive success threshold must be positive: %d", c.ConsecutiveSuccessThreshold)
 	}
 
 	// Multiplication alone cannot raise a gauge from zero.
-	if !isFinite(minimumIncrease) || minimumIncrease < 0 {
-		return nil, fmt.Errorf("minimum increase must be finite and nonnegative: %g", minimumIncrease)
+	if !isFinite(c.MinimumIncrease) || c.MinimumIncrease < 0 {
+		return fmt.Errorf("minimum increase must be finite and nonnegative: %g", c.MinimumIncrease)
 	}
-	if minimumValue == 0 && minimumIncrease == 0 {
-		return nil, fmt.Errorf("minimum increase must be positive when the minimum value is zero")
+	if c.MinimumValue == 0 && c.MinimumIncrease == 0 {
+		return fmt.Errorf("minimum increase must be positive when the minimum value is zero")
 	}
 
-	if err := validateFactors("increase", initialIncreaseFactor, increaseFactorIncrease, increaseFactorMaximum); err != nil {
+	if err := validateFactors("increase", c.InitialIncreaseFactor, c.IncreaseFactorIncrease, c.IncreaseFactorMaximum); err != nil {
+		return err
+	}
+	if err := validateFactors("decrease", c.InitialDecreaseFactor, c.DecreaseFactorIncrease, c.DecreaseFactorMaximum); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+type gauge struct {
+	config                GaugeConfig
+	value                 float64
+	consecutiveSuccesses  int
+	lastSuccessfulValue   *float64
+	currentIncreaseFactor float64
+	currentDecreaseFactor float64
+}
+
+func newGauge(config GaugeConfig) (*gauge, error) {
+	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-	if err := validateFactors("decrease", initialDecreaseFactor, decreaseFactorIncrease, decreaseFactorMaximum); err != nil {
-		return nil, err
-	}
 
-	g := &gauge{
-		value: initialValue,
-
-		minimumValue: minimumValue,
-		maximumValue: maximumValue,
-
-		consecutiveSuccesses:        0,
-		consecutiveSuccessThreshold: consecutiveSuccessThreshold,
-
-		increaseFactorBase:     initialIncreaseFactor,
-		currentIncreaseFactor:  initialIncreaseFactor,
-		increaseFactorIncrease: increaseFactorIncrease,
-		increaseFactorMaximum:  increaseFactorMaximum,
-		minimumIncrease:        minimumIncrease,
-
-		decreaseFactorBase:     initialDecreaseFactor,
-		currentDecreaseFactor:  initialDecreaseFactor,
-		decreaseFactorIncrease: decreaseFactorIncrease,
-		decreaseFactorMaximum:  decreaseFactorMaximum,
-	}
-
-	return g, nil
+	return &gauge{
+		config:                config,
+		value:                 config.InitialValue,
+		currentIncreaseFactor: config.InitialIncreaseFactor,
+		currentDecreaseFactor: config.InitialDecreaseFactor,
+	}, nil
 }
 
 func isFinite(value float64) bool {
@@ -133,20 +110,24 @@ func (g *gauge) success() {
 	g.consecutiveSuccesses++
 
 	// Reset the increase factor to base
-	g.currentIncreaseFactor = g.increaseFactorBase
+	g.currentIncreaseFactor = g.config.InitialIncreaseFactor
 
 	// If above threshold, try to lower
-	if g.consecutiveSuccesses >= g.consecutiveSuccessThreshold {
+	if g.consecutiveSuccesses >= g.config.ConsecutiveSuccessThreshold {
 		// Update the value
 		g.lastSuccessfulValue = nil
-		newValue := boundValue(g.value/g.currentDecreaseFactor, g.minimumValue, g.maximumValue)
+		newValue := boundValue(g.value/g.currentDecreaseFactor, g.config.MinimumValue, g.config.MaximumValue)
 		if newValue < g.value {
 			g.lastSuccessfulValue = new(g.value)
 		}
 		g.value = newValue
 
 		// Update the current lower factor
-		g.currentDecreaseFactor = boundValue(g.currentDecreaseFactor*g.decreaseFactorIncrease, g.decreaseFactorBase, g.decreaseFactorMaximum)
+		g.currentDecreaseFactor = boundValue(
+			g.currentDecreaseFactor*g.config.DecreaseFactorIncrease,
+			g.config.InitialDecreaseFactor,
+			g.config.DecreaseFactorMaximum,
+		)
 	}
 }
 
@@ -155,22 +136,26 @@ func (g *gauge) failure() {
 	g.consecutiveSuccesses = 0
 
 	// Reset the lowering factor to the base
-	g.currentDecreaseFactor = g.decreaseFactorBase
+	g.currentDecreaseFactor = g.config.InitialDecreaseFactor
 
 	// If we were testing a lower value, reset to the last good value
 	if g.lastSuccessfulValue != nil {
 		g.value = *g.lastSuccessfulValue
 	} else {
-		// Not testing a new value, so increase the guarge. Make sure we have a minimum increase, otherwise we might get stuck on 0.
+		// Not testing a new value, so increase the gauge. Make sure we have a minimum increase, otherwise we might get stuck on 0.
 		newValue := g.value * g.currentIncreaseFactor
-		if newValue-g.value < g.minimumIncrease {
-			newValue = g.value + g.minimumIncrease
+		if newValue-g.value < g.config.MinimumIncrease {
+			newValue = g.value + g.config.MinimumIncrease
 		}
 
-		g.value = boundValue(newValue, g.minimumValue, g.maximumValue)
+		g.value = boundValue(newValue, g.config.MinimumValue, g.config.MaximumValue)
 
 		// Update the increase factor for next time
-		g.currentIncreaseFactor = boundValue(g.currentIncreaseFactor*g.increaseFactorIncrease, g.increaseFactorBase, g.increaseFactorMaximum)
+		g.currentIncreaseFactor = boundValue(
+			g.currentIncreaseFactor*g.config.IncreaseFactorIncrease,
+			g.config.InitialIncreaseFactor,
+			g.config.IncreaseFactorMaximum,
+		)
 	}
 
 	// Reset stat for testing a lower value
