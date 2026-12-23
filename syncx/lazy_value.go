@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/tessellated-io/pickaxe/contextx"
 	"github.com/tessellated-io/pickaxe/traceid"
 	"tailscale.com/util/singleflight"
 )
@@ -77,9 +78,19 @@ func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, err
 	case <-ctx.Done():
 		return zeroT, ctx.Err()
 	case result := <-resultCh:
-		return result.Val, result.Err
-	}
+		val := result.Val
+		err := result.Err
+		if err == nil {
+			return val, nil
+		}
 
+		// If an operation joins a tailscale singleflight.Group at the same moment all other callers abandon it, it can receive the group's
+		// context error. In this case, retry the fetch.
+		if contextx.IsContextError(err) && ctx.Err() == nil {
+			return l.Get(ctx, traceId)
+		}
+		return zeroT, result.Err
+	}
 }
 
 // Helpers
