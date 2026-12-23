@@ -18,6 +18,8 @@ type broadcaster struct {
 	nodeClient rpc.NodeClient
 	txClient   rpc.TxClient
 
+	broadcastRetries         uint
+	retryDelay               time.Duration
 	pollingDelay             time.Duration
 	transactionTimeoutBlocks uint64
 
@@ -30,6 +32,8 @@ func NewBroadcaster(
 	builder Builder,
 	nodeClient rpc.NodeClient,
 	txClient rpc.TxClient,
+	broadcastRetries uint,
+	retryDelay time.Duration,
 	pollingDelay time.Duration,
 	transactionTimeoutBlocks uint64,
 	logger *log.Logger,
@@ -45,6 +49,8 @@ func NewBroadcaster(
 		builder:                  builder,
 		nodeClient:               nodeClient,
 		txClient:                 txClient,
+		broadcastRetries:         broadcastRetries,
+		retryDelay:               retryDelay,
 		pollingDelay:             pollingDelay,
 		transactionTimeoutBlocks: transactionTimeoutBlocks,
 		logger:                   logger.With("module", "cosmos_tx_broadcaster"),
@@ -57,31 +63,56 @@ func NewBroadcaster(
 
 func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, memo string, traceId traceid.TraceId) (string, error) {
 	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
-	logger.Debug("signing and broadcasting transaction")
+
+	var i uint
+	var err error
+	for i = 0; i < b.broadcastRetries; i++ {
+
+		logger = logger.With("attempt", "i")
+		logger.Debug("signing and broadcasting transaction")
+
+		// Broadcast and return hash if successful
+		var txResult rpc.TxResult
+		txResult, err = b.signAndBroadcast(ctx, msgs, memo, traceId)
+		if err != nil {
+			return txResult.Hash(), nil
+		}
+		logger.Debug("broadcast failed", "result", txResult, "err", err)
+	}
+
+	return "", fmt.Errorf("unable to broadcast transaction after %d attempts, last error: %w", b.broadcastRetries, err)
+}
+
+// Helpers
+
+// Returns the best tx result we have (inclusion>broadcast>nothing) and an error. A non-nil error indicates the transaction was successfully
+// applied
+func (b *broadcaster) signAndBroadcast(ctx context.Context, msgs []types.Msg, memo string, traceId traceid.TraceId) (rpc.TxResult, error) {
+	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
 
 	// Get the current block height
 	currentBlockHeight, err := b.nodeClient.LatestBlockHeight(ctx, traceId)
 	if err != nil {
-		return "", fmt.Errorf("unable to get latest block height to set transaction timeout: %w", err)
+		return nil, fmt.Errorf("unable to get latest block height to set transaction timeout: %w", err)
 	}
 	timeoutBlockHeight := currentBlockHeight + b.transactionTimeoutBlocks
 	if timeoutBlockHeight < currentBlockHeight {
-		return "", errors.New("transaction timeout height overflow")
+		return nil, errors.New("transaction timeout height overflow")
 	}
 
 	// Sign the transaction
 	signedTransactionBytes, err := b.builder.BuildSignedTransaction(ctx, msgs, memo, timeoutBlockHeight, traceId)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	// Broadcast the transaction
 	broadcastResult, err := b.txClient.Broadcast(ctx, signedTransactionBytes, traceId)
 	if err != nil {
-		return "", fmt.Errorf("unable to broadcast transaction: %w", err)
+		return nil, fmt.Errorf("unable to broadcast transaction: %w", err)
 	}
 	if !broadcastResult.IsSuccessful() {
-		return "", fmt.Errorf(
+		return broadcastResult, fmt.Errorf(
 			"unable to broadcast transaction: tx_hash=%s code=%d, codespace=%s, raw_log=%s",
 			broadcastResult.Hash(), broadcastResult.Code(), broadcastResult.Codespace(), broadcastResult.RawLog(),
 		)
@@ -92,19 +123,17 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 	// Poll for inclusion of transaction
 	inclusionResult, err := b.waitForTxInclusion(ctx, broadcastResult.Hash(), timeoutBlockHeight, traceId)
 	if err != nil {
-		return "", fmt.Errorf("unable to get transaction %s status after broadcast: %w", broadcastResult.Hash(), err)
+		return broadcastResult, fmt.Errorf("unable to get transaction %s status after broadcast: %w", broadcastResult.Hash(), err)
 	}
 	if !inclusionResult.IsSuccessful() {
-		return "", fmt.Errorf(
+		return inclusionResult, fmt.Errorf(
 			"transaction failed after inclusion: tx_hash=%s, code=%d, codespace=%s, raw_log=%s",
 			inclusionResult.Hash(), inclusionResult.Code(), inclusionResult.Codespace(), inclusionResult.RawLog(),
 		)
 	}
 
-	return inclusionResult.Hash(), nil
+	return inclusionResult, nil
 }
-
-// Helpers
 
 func (b *broadcaster) waitForTxInclusion(ctx context.Context, hash string, timeoutBlockHeight uint64, traceId traceid.TraceId) (rpc.TxResult, error) {
 	logger := b.logger.With("tx_hash", hash, "timeout_block_height", timeoutBlockHeight, "trace_id", traceId)
