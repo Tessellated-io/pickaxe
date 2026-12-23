@@ -72,7 +72,13 @@ func NewBuilder(
 
 // Builder
 
-func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Msg, memo string, traceId traceid.TraceId) ([]byte, error) {
+func (b *builder) BuildSignedTransaction(
+	ctx context.Context,
+	msgs []sdktypes.Msg,
+	memo string,
+	timeoutBlockHeight uint64,
+	traceId traceid.TraceId,
+) ([]byte, error) {
 	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
 	logger.Debug("building transactions from messages")
 
@@ -111,6 +117,7 @@ func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Ms
 		return nil, fmt.Errorf("unable to set transaction messages: %w", err)
 	}
 	txBuilder.SetMemo(memo)
+	txBuilder.SetTimeoutHeight(timeoutBlockHeight)
 
 	// Setup signing parameters
 	signMode := signing.SignMode_SIGN_MODE_DIRECT

@@ -15,7 +15,7 @@ type SimulationManager interface {
 
 // Builder is a service that can build transactions
 type Builder interface {
-	BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Msg, memo string, traceId traceid.TraceId) ([]byte, error)
+	BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Msg, memo string, timeoutBlockHeight uint64, traceId traceid.TraceId) ([]byte, error)
 }
 
 // Broadcaster signs and broadcasts transactions
