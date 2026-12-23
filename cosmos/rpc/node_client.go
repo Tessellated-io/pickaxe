@@ -2,12 +2,14 @@ package rpc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
 	"google.golang.org/grpc"
 
 	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/safeconv"
 	"github.com/tessellated-io/pickaxe/syncx"
 	"github.com/tessellated-io/pickaxe/traceid"
 	"github.com/tessellated-io/pickaxe/types"
@@ -45,6 +47,31 @@ func NewNodeClient(
 
 func (n *nodeClient) ChainId(ctx context.Context, traceId traceid.TraceId) (types.ChainId, error) {
 	return n.chainId.Get(ctx, traceId)
+}
+
+func (n *nodeClient) LatestBlockHeight(ctx context.Context, traceId traceid.TraceId) (uint64, error) {
+	logger := n.logger.With("trace_id", traceId)
+	logger.Debug("fetching block height")
+
+	resp, err := n.delegate.GetLatestBlock(
+		traceid.WithGrpcTraceId(ctx, traceId),
+		&cmtservice.GetLatestBlockRequest{},
+	)
+	if err != nil {
+		return 0, fmt.Errorf("unable to get latest block: %w", err)
+	}
+
+	// SDK v0.47+
+	if block := resp.GetSdkBlock(); block != nil {
+		return safeconv.Int64ToUint64(block.Header.Height)
+	}
+
+	// Legacy Cosmos SDK
+	if block := resp.GetBlock(); block != nil {
+		return safeconv.Int64ToUint64(block.Header.Height)
+	}
+
+	return 0, errors.New("latest block response contained no block")
 }
 
 // Helpers
