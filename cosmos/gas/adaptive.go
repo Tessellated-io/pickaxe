@@ -13,9 +13,9 @@ import (
 // ChainConfig configures the two independent gauges for one chain.
 type ChainConfig struct {
 	FeeDenom string
-	GasPrice GaugeConfig
+	GasPrice *GaugeConfig
 	// GasFactor must have a strictly positive minimum for simulation.
-	GasFactor GaugeConfig
+	GasFactor *GaugeConfig
 }
 
 type chainState struct {
@@ -24,7 +24,10 @@ type chainState struct {
 	gasFactor *gauge
 }
 
-func newChainState(config ChainConfig) (*chainState, error) {
+func newChainState(config *ChainConfig) (*chainState, error) {
+	if config == nil {
+		return nil, fmt.Errorf("nil chain config")
+	}
 	if err := sdktypes.ValidateDenom(config.FeeDenom); err != nil {
 		return nil, fmt.Errorf("invalid fee denomination: %w", err)
 	}
@@ -34,12 +37,12 @@ func newChainState(config ChainConfig) (*chainState, error) {
 		return nil, fmt.Errorf("invalid gas price: %w", err)
 	}
 
-	if config.GasFactor.MinimumValue <= 0 {
-		return nil, fmt.Errorf("gas factor minimum value must be positive: %g", config.GasFactor.MinimumValue)
-	}
 	factor, err := newGauge(config.GasFactor)
 	if err != nil {
 		return nil, fmt.Errorf("invalid gas factor: %w", err)
+	}
+	if config.GasFactor.MinimumValue <= 0 {
+		return nil, fmt.Errorf("gas factor minimum value must be positive: %g", config.GasFactor.MinimumValue)
 	}
 
 	return &chainState{
@@ -56,7 +59,9 @@ type adaptiveManager struct {
 var _ Manager = (*adaptiveManager)(nil)
 
 // NewAdaptiveManager initializes independent gas price and gas factor gauges keyed by chain ID.
-func NewAdaptiveManager(configs map[string]ChainConfig) (Manager, error) {
+// A nil map configures no chains. Each entry must supply both gauges.
+// The manager copies the settings during construction.
+func NewAdaptiveManager(configs map[string]*ChainConfig) (Manager, error) {
 	states := make(map[string]*chainState, len(configs))
 	for rawChainId, config := range configs {
 		chainId, err := types.NewChainId(rawChainId)

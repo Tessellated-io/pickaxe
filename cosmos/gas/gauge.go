@@ -30,7 +30,10 @@ type GaugeConfig struct {
 }
 
 // Validate checks the initial value, bounds and adjustment factors.
-func (c GaugeConfig) Validate() error {
+func (c *GaugeConfig) Validate() error {
+	if c == nil {
+		return fmt.Errorf("nil gauge config")
+	}
 	if !isFinite(c.MinimumValue) || c.MinimumValue < 0 {
 		return fmt.Errorf("minimum value must be finite and nonnegative: %g", c.MinimumValue)
 	}
@@ -71,13 +74,13 @@ type gauge struct {
 	currentDecreaseFactor float64
 }
 
-func newGauge(config GaugeConfig) (*gauge, error) {
+func newGauge(config *GaugeConfig) (*gauge, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
 
 	return &gauge{
-		config:                config,
+		config:                *config,
 		value:                 config.InitialValue,
 		currentIncreaseFactor: config.InitialIncreaseFactor,
 		currentDecreaseFactor: config.InitialDecreaseFactor,

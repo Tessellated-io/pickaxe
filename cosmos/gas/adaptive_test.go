@@ -9,7 +9,7 @@ import (
 	"github.com/tessellated-io/pickaxe/types"
 )
 
-func testChainConfig() ChainConfig {
+func testChainConfig() *ChainConfig {
 	price := testGaugeConfig()
 	price.InitialValue = 0
 
@@ -17,19 +17,24 @@ func testChainConfig() ChainConfig {
 	factor.MinimumValue = 1
 	factor.MinimumIncrease = 0
 
-	return ChainConfig{FeeDenom: "uatom", GasPrice: price, GasFactor: factor}
+	return &ChainConfig{FeeDenom: "uatom", GasPrice: price, GasFactor: factor}
 }
 
 func TestNewAdaptiveManager(t *testing.T) {
 	config := testChainConfig()
 	paddedChainId := " cosmoshub-4 "
-	configs := map[string]ChainConfig{
+	configs := map[string]*ChainConfig{
 		paddedChainId: config,
 		"other-1":     config,
 	}
 	manager, err := NewAdaptiveManager(configs)
 	require.NoError(t, err)
+
+	// Both chains share the input config. Later edits must leave both gauges unchanged.
 	clear(configs)
+	config.FeeDenom = "uosmo"
+	config.GasPrice.MinimumIncrease = 0.5
+	config.GasFactor.MaximumValue = 1.5
 
 	chainId, err := types.NewChainId("cosmoshub-4")
 	require.NoError(t, err)
@@ -57,13 +62,20 @@ func TestNewAdaptiveManager(t *testing.T) {
 
 func TestNewAdaptiveManagerInvalidChainIds(t *testing.T) {
 	config := testChainConfig()
-	manager, err := NewAdaptiveManager(map[string]ChainConfig{" ": config})
+	manager, err := NewAdaptiveManager(map[string]*ChainConfig{" ": config})
 	require.ErrorIs(t, err, types.ErrEmptyChainId)
 	require.Nil(t, manager)
 
 	paddedChainId := " chain "
-	manager, err = NewAdaptiveManager(map[string]ChainConfig{"chain": config, paddedChainId: config})
+	manager, err = NewAdaptiveManager(map[string]*ChainConfig{"chain": config, paddedChainId: config})
 	require.ErrorContains(t, err, "cannot be configured multiple times")
+	require.Nil(t, manager)
+}
+
+func TestNewAdaptiveManagerNilChainConfig(t *testing.T) {
+	manager, err := NewAdaptiveManager(map[string]*ChainConfig{"chain-1": nil})
+	require.ErrorContains(t, err, "chain-1")
+	require.ErrorContains(t, err, "nil chain config")
 	require.Nil(t, manager)
 }
 
@@ -73,6 +85,8 @@ func TestNewAdaptiveManagerInvalidConfig(t *testing.T) {
 		set  func(*ChainConfig)
 		want string
 	}{
+		{"nil price", func(c *ChainConfig) { c.GasPrice = nil }, "gas price: nil gauge config"},
+		{"nil factor", func(c *ChainConfig) { c.GasFactor = nil }, "gas factor: nil gauge config"},
 		{"denomination", func(c *ChainConfig) { c.FeeDenom = "bad denom" }, "fee denomination"},
 		{"price", func(c *ChainConfig) { c.GasPrice.InitialValue = -1 }, "gas price"},
 		{"factor", func(c *ChainConfig) { c.GasFactor.InitialValue = 0 }, "gas factor"},
@@ -80,8 +94,8 @@ func TestNewAdaptiveManagerInvalidConfig(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := testChainConfig()
-			tc.set(&config)
-			manager, err := NewAdaptiveManager(map[string]ChainConfig{
+			tc.set(config)
+			manager, err := NewAdaptiveManager(map[string]*ChainConfig{
 				"valid-1":   testChainConfig(),
 				"invalid-1": config,
 			})

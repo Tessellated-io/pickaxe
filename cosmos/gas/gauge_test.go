@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func testGaugeConfig() GaugeConfig {
-	return GaugeConfig{
+func testGaugeConfig() *GaugeConfig {
+	return &GaugeConfig{
 		InitialValue:                1,
 		MinimumValue:                0,
 		MaximumValue:                2,
@@ -79,7 +79,7 @@ func TestNewGaugeInvalidValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, value := range append(tc.invalid, math.NaN(), math.Inf(1), math.Inf(-1)) {
 				config := testGaugeConfig()
-				tc.set(&config, value)
+				tc.set(config, value)
 				g, err := newGauge(config)
 				require.ErrorContains(t, err, tc.name, "input %g", value)
 				require.Nil(t, g)
