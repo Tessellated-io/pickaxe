@@ -59,7 +59,7 @@ func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, err
 		// Otherwise we must fetch
 		val, err := l.fetchFn(sharedCtx, traceId)
 		if err != nil {
-			// If shared context was cancelled, then all callers abandoned this singleflight attempt.
+			// If shared context was canceled, then all callers abandoned this singleflight attempt.
 			if sharedCtx.Err() != nil {
 				return zeroT, errAbandoned
 			}
