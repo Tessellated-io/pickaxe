@@ -149,8 +149,13 @@ func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Ms
 	txBuilder.SetGasLimit(gasLimit)
 
 	// Set the fees for the transaction based on the gas limit
+	gasPrice := gasParameters.GasPrice()
+	if gasPrice < 0 || math.IsNaN(gasPrice) || math.IsInf(gasPrice, 0) {
+		return nil, fmt.Errorf("invalid gas price: %f", gasPrice)
+	}
+
 	feeAmount, err := safeconv.Float64ToUint64(
-		math.Ceil(float64(gasLimit) * gasParameters.GasPrice()),
+		math.Ceil(float64(gasLimit) * gasPrice),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("unable to calculate fees for tx: %w", err)
