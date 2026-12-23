@@ -5,14 +5,19 @@ import (
 	"fmt"
 
 	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
+	"google.golang.org/grpc"
+
 	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/syncx"
 	"github.com/tessellated-io/pickaxe/traceid"
 	"github.com/tessellated-io/pickaxe/types"
-	"google.golang.org/grpc"
 )
 
 type nodeClient struct {
 	delegate cmtservice.ServiceClient
+
+	// Lazily initialized values
+	chainId syncx.LazyValue[types.ChainId]
 
 	logger *log.Logger
 }
@@ -29,18 +34,22 @@ func NewNodeClient(
 		delegate: delegate,
 		logger:   logger.With("module", "cosmos_rpc_node_client"),
 	}
+
+	// Setup lazy fetchers
+	n.chainId = syncx.NewLazyValue(n.fetchChainId)
+
 	return n
 }
 
 // NodeClient
 
 func (n *nodeClient) ChainId(ctx context.Context, traceId traceid.TraceId) (types.ChainId, error) {
-	panic("unimplemented")
+	return n.chainId.Get(ctx, traceId)
 }
 
 // Helpers
 
-func (n *nodeClient) chainId(ctx context.Context, traceId traceid.TraceId) (types.ChainId, error) {
+func (n *nodeClient) fetchChainId(ctx context.Context, traceId traceid.TraceId) (types.ChainId, error) {
 	logger := n.logger.With("trace_id", traceId)
 	logger.Debug("fetching chain id")
 
