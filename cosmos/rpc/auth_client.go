@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	"google.golang.org/grpc"
-	"tailscale.com/util/singleflight"
+	"google.golang.org/grpc/metadata"
 
 	"github.com/tessellated-io/pickaxe/cosmos/crypto"
+	"github.com/tessellated-io/pickaxe/lazy"
 	"github.com/tessellated-io/pickaxe/log"
 	"github.com/tessellated-io/pickaxe/traceid"
 )
@@ -18,9 +18,7 @@ import (
 type authClient struct {
 	delegate authtypes.QueryClient
 
-	addressPrefix             string
-	addressPrefixMu           *sync.RWMutex
-	addressPrefixSingleFlight *singleflight.Group[string, string]
+	addressPrefix *lazy.Value[string]
 
 	logger *log.Logger
 }
@@ -36,9 +34,7 @@ func NewAuthClient(
 	t := &authClient{
 		delegate: delegate,
 
-		addressPrefix:             "", // initially empty
-		addressPrefixMu:           &sync.RWMutex{},
-		addressPrefixSingleFlight: &singleflight.Group[string, string]{},
+		addressPrefix: lazy.NewValue[string](),
 
 		logger: logger.With("module", "cosmos_rpc_auth_client"),
 	}
@@ -81,42 +77,13 @@ func (a *authClient) Account(ctx context.Context, address string, traceId tracei
 }
 
 func (a *authClient) Bech32Prefix(ctx context.Context, traceId traceid.TraceId) (string, error) {
-	// Fast lock to get cached address prefix, returning it if available.
-	a.addressPrefixMu.RLock()
-	addressPrefix := a.addressPrefix
-	a.addressPrefixMu.RUnlock()
-
-	if addressPrefix != "" {
-		return addressPrefix, nil
-	}
-
-	// Function to pass to single flight:
-	// - Fetch the address prefix
-	// - Lock and cache the prefix
-	singleFlightKey := "address_prefix"
-	singleFlightFn := func(ctx context.Context) (string, error) {
-		addressPrefix, err := a.fetchBech32Prefix(ctx, traceId)
-		if err != nil {
-			return "", err
+	return a.addressPrefix.Get(ctx, func(fetchCtx context.Context) (string, error) {
+		// Keep the initiating caller's outgoing metadata on the shared RPC.
+		if md, ok := metadata.FromOutgoingContext(ctx); ok {
+			fetchCtx = metadata.NewOutgoingContext(fetchCtx, md)
 		}
-
-		a.addressPrefixMu.Lock()
-		defer a.addressPrefixMu.Unlock()
-		a.addressPrefix = addressPrefix
-
-		return a.addressPrefix, nil
-	}
-
-	resultCh := a.addressPrefixSingleFlight.DoChanContext(ctx, singleFlightKey, singleFlightFn)
-	select {
-	case <-ctx.Done():
-		return "", ctx.Err()
-	case result := <-resultCh:
-		if result.Err != nil {
-			return "", result.Err
-		}
-		return result.Val, nil
-	}
+		return a.fetchBech32Prefix(fetchCtx, traceId)
+	})
 }
 
 // Helpers
