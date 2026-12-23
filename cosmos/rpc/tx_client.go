@@ -7,6 +7,8 @@ import (
 
 	txtypes "github.com/cosmos/cosmos-sdk/types/tx"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/tessellated-io/pickaxe/log"
 	"github.com/tessellated-io/pickaxe/safeconv"
@@ -93,6 +95,12 @@ func (t *txClient) Transaction(ctx context.Context, hash string, traceId traceid
 	}
 	resp, err := t.delegate.GetTx(traceid.WithGrpcTraceId(ctx, traceId), req)
 	if err != nil {
+		// Return a sentinel for not found
+		grpcErr, ok := status.FromError(err)
+		if ok && grpcErr.Code() == codes.NotFound {
+			return nil, ErrTransactionNotFound
+		}
+
 		return nil, fmt.Errorf("unable to get tx %s: %w", hash, err)
 	}
 

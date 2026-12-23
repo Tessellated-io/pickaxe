@@ -67,6 +67,9 @@ type TxResult interface {
 
 	// GasWanted returns the requested gas limit and whether it is available.
 	GasWanted() (uint64, bool)
+
+	// IsSuccessful returns whether the transaction was successful.
+	IsSuccessful() bool
 }
 
 // AuthClient provides access to the cosmos-sdk auth module.
