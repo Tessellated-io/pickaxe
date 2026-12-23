@@ -2,12 +2,14 @@ package syncx
 
 import (
 	"context"
+	"errors"
 	"sync"
 
-	"github.com/tessellated-io/pickaxe/contextx"
 	"github.com/tessellated-io/pickaxe/traceid"
 	"tailscale.com/util/singleflight"
 )
+
+var errAbandoned = errors.New("all callers abandoned fetch")
 
 type lazyValue[T any] struct {
 	initialized  bool
@@ -46,7 +48,7 @@ func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, err
 	// Single flight the fetch
 	var zeroT T
 	singleFlightKey := "lazy_value_fetch"
-	singleFlightFn := func(ctx context.Context) (T, error) {
+	singleFlightFn := func(sharedCtx context.Context) (T, error) {
 		// Peek to see if anyone beat us in a race to get single flight to run
 		value, initialized := l.peek()
 		if initialized {
@@ -54,8 +56,13 @@ func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, err
 		}
 
 		// Otherwise we must fetch
-		val, err := l.fetchFn(ctx, traceId)
+		val, err := l.fetchFn(sharedCtx, traceId)
 		if err != nil {
+			// If shared context was cancelled, then all callers abandoned this singleflight attempt.
+			if ctx.Err() != nil {
+				return zeroT, errAbandoned
+			}
+
 			// If not initialized, as checked above, l.value is the zero value
 			return zeroT, err
 		}
@@ -85,10 +92,17 @@ func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, err
 		}
 
 		// If an operation joins a tailscale singleflight.Group at the same moment all other callers abandon it, it can receive the group's
-		// context error. In this case, retry the fetch.
-		if contextx.IsContextError(err) && ctx.Err() == nil {
+		// context error. If we received errAbandoned (indicating all single flight callers abandoned the request) but our context is still
+		// alive, retry the fetch.
+		if ctx.Err() == nil && errors.Is(err, errAbandoned) {
 			return l.Get(ctx, traceId)
 		}
+
+		// Otherwise, our context is dead and we were part of the group abandoning the call. Return our context error.
+		if errors.Is(err, errAbandoned) {
+			return zeroT, ctx.Err()
+		}
+
 		return zeroT, result.Err
 	}
 }
