@@ -47,6 +47,9 @@ func NewBroadcaster(
 	if transactionTimeoutBlocks == 0 {
 		return nil, errors.New("transaction timeout blocks must be positive")
 	}
+	if retryDelay <= 0 {
+		return nil, errors.New("retry delay must be positive")
+	}
 
 	b := &broadcaster{
 		builder:                  builder,
@@ -70,6 +73,10 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 	var i uint
 	var err error
 	for i = 0; i < b.maxAttempts; i++ {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+
 		logger = logger.With("attempt", i+1)
 		logger.Debug("signing and broadcasting transaction")
 
@@ -78,6 +85,11 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 		txResult, err = b.signAndBroadcast(ctx, msgs, memo, traceId)
 		if err == nil {
 			return txResult.Hash(), nil
+		}
+
+		// Immediately return for non-retryable errors
+		if !isRetryable(txResult, err) {
+			return "", err
 		}
 
 		// Short circuit if loop is complete
@@ -98,7 +110,7 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 
 // Helpers
 
-// Returns the best tx result we have (inclusion>broadcast>nothing) and an error. A non-nil error indicates the transaction was successfully
+// Returns the best tx result we have (inclusion>broadcast>nothing) and an error. A nil error indicates the transaction was successfully
 // applied
 func (b *broadcaster) signAndBroadcast(ctx context.Context, msgs []types.Msg, memo string, traceId traceid.TraceId) (rpc.TxResult, error) {
 	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
@@ -194,4 +206,9 @@ func (b *broadcaster) waitForTxInclusion(ctx context.Context, hash string, timeo
 
 		logger.Warn("unable to poll for tx inclusion, will retry", "error", err)
 	}
+}
+
+func isRetryable(txResult rpc.TxResult, err error) bool {
+	// TODO
+	return false
 }
