@@ -3,7 +3,6 @@ package tx
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	"github.com/cosmos/cosmos-sdk/client"
 	sdktypes "github.com/cosmos/cosmos-sdk/types"
@@ -13,6 +12,7 @@ import (
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
 	"github.com/tessellated-io/pickaxe/crypto"
 	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/syncx"
 	"github.com/tessellated-io/pickaxe/traceid"
 )
 
@@ -23,8 +23,10 @@ type builder struct {
 	simulationManager SimulationManager
 	txConfig          client.TxConfig
 
-	cachedAddress   string
-	cachedAddressMu *sync.RWMutex
+	// Lazily fetched and cached values
+	signerAddress        syncx.LazyValue[string]
+	signerKeyAlgorithm   syncx.LazyValue[crypto.KeyAlgorithm]
+	signerPublicKeyBytes syncx.LazyValue[[]byte]
 
 	logger *log.Logger
 }
@@ -46,11 +48,13 @@ func NewBuilder(
 		simulationManager: simulationManager,
 		txConfig:          txConfig,
 
-		cachedAddress:   "",
-		cachedAddressMu: &sync.RWMutex{},
-
 		logger: logger.With("module", "cosmos_tx_builder"),
 	}
+
+	// Setup lazy fetchers
+	b.signerAddress = syncx.NewLazyValue(b.getSignerAddress)
+	b.signerKeyAlgorithm = syncx.NewLazyValue(signer.KeyAlgorithm)
+	b.signerPublicKeyBytes = syncx.NewLazyValue(signer.PublicKey)
 
 	return b
 }
@@ -61,8 +65,14 @@ func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Ms
 	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
 	logger.Debug("building transactions from messages")
 
+	// Get the signer's public key
+	signerPublicKeyBytes, err := b.signerPublicKeyBytes.Get(ctx, traceId)
+	if err != nil {
+		return fmt.Errorf("unable to get signer public key when building tx: %w", err)
+	}
+
 	// Get signer address and signing information
-	signerAddress, err := b.getSignerAddress(ctx, traceId)
+	signerAddress, err := b.signerAddress.Get(ctx, traceId)
 	if err != nil {
 		return fmt.Errorf("unable to get signer address when building tx: %w", err)
 	}
@@ -158,27 +168,13 @@ func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Ms
 
 // Helpers
 
-// getSignerAddress is a thread safe getter for the address from the given signer. It caches the address to prevent rederivation.
+func (b *builder) getSignerPublicKeyBytes(ctx context.Context, traceId traceid.TraceId) ([]byte, error) {
+	return b.signer.PublicKey(ctx, traceId)
+}
+
 func (b *builder) getSignerAddress(ctx context.Context, traceId traceid.TraceId) (string, error) {
-	// Fast read lock to get the cached value, returning if a cached version exists.
-	b.cachedAddressMu.RLock()
-	cachedAddress := b.cachedAddress
-	b.cachedAddressMu.RUnlock()
-
-	if cachedAddress != "" {
-		return cachedAddress, nil
-	}
-
-	// Lock for setting the address, checking if someone else beat us to caching it.
-	b.cachedAddressMu.Lock()
-	defer b.cachedAddressMu.Unlock()
-
-	if b.cachedAddress != "" {
-		return b.cachedAddress, nil
-	}
-
 	// Get signer pubkey bytes and key algorithm
-	publicKeyBytes, err := b.signer.PublicKey(ctx, traceId)
+	publicKeyBytes, err := b.signerPublicKeyBytes.Get(ctx, traceId)
 	if err != nil {
 		return "", fmt.Errorf("unable to get public key of signer: %w", err)
 	}
@@ -198,9 +194,6 @@ func (b *builder) getSignerAddress(ctx context.Context, traceId traceid.TraceId)
 	if err != nil {
 		return "", fmt.Errorf("unable to derive address for signer: %w", err)
 	}
-
-	// Cache and return
-	b.cachedAddress = address
 
 	return address, nil
 }
