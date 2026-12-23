@@ -16,8 +16,15 @@ type Parameters interface {
 	Clone() Parameters
 }
 
+// Feedback on gas parameters
+type Feedback uint8
+
 // Manager is a service that provides information for using gas on chain.
 type Manager interface {
-	// GasParameters gets parameters for a transaction's gas
+	// Parameters gets parameters for a transaction's gas
 	Parameters(ctx context.Context, chainId types.ChainId, traceId traceid.TraceId) (Parameters, error)
+
+	// Provide feedback to the Manager about how the latest gas parameters performed. The gas manager is not thread safe, and does not
+	// correlate feedback to a particular set of parameters. Clients must provide a synchronization mechanism.
+	SendFeedback(chainId types.ChainId, feedback Feedback)
 }
