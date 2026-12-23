@@ -17,6 +17,9 @@ type Builder interface {
 	BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Msg, memo string, traceId traceid.TraceId) ([]byte, error)
 }
 
+// Broadcaster signs and broadcasts transactions
 type Broadcaster interface {
-	SignAndBroadcast(ctx context.Context, msgs []sdktypes.Msg, memo string, traceId traceid.TraceId) error
+	// SignAndBroadcast broadcasts the given messages in a single transaction, returning the tx hash. The tx hash is only included if the
+	// transaction successfully applied to the chain.
+	SignAndBroadcast(ctx context.Context, msgs []sdktypes.Msg, memo string, traceId traceid.TraceId) (string, error)
 }

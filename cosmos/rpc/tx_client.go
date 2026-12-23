@@ -96,8 +96,7 @@ func (t *txClient) Transaction(ctx context.Context, hash string, traceId traceid
 	resp, err := t.delegate.GetTx(traceid.WithGrpcTraceId(ctx, traceId), req)
 	if err != nil {
 		// Return a sentinel for not found
-		grpcErr, ok := status.FromError(err)
-		if ok && grpcErr.Code() == codes.NotFound {
+		if status.Code(err) == codes.NotFound {
 			return nil, ErrTransactionNotFound
 		}
 

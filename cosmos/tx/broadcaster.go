@@ -35,25 +35,25 @@ func NewBroadcaster(
 
 // Broadcaster
 
-func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, memo string, traceId traceid.TraceId) error {
+func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, memo string, traceId traceid.TraceId) (string, error) {
 	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
 	logger.Debug("signing and broadcasting transaction")
 
 	// Sign the transaction
 	signedTransactionBytes, err := b.builder.BuildSignedTransaction(ctx, msgs, memo, traceId)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	// Broadcast the transaction
 	broadcastResult, err := b.txClient.Broadcast(ctx, signedTransactionBytes, traceId)
 	if err != nil {
-		return fmt.Errorf("unable to broadcast transaction: %w", err)
+		return "", fmt.Errorf("unable to broadcast transaction: %w", err)
 	}
 	if !broadcastResult.IsSuccessful() {
-		return fmt.Errorf(
-			"unable to broadcast transaction: code=%d, codespace=%s, raw_log=%s",
-			broadcastResult.Code(), broadcastResult.Codespace(), broadcastResult.RawLog(),
+		return "", fmt.Errorf(
+			"unable to broadcast transaction: tx_hash=%s code=%d, codespace=%s, raw_log=%s",
+			broadcastResult.Hash(), broadcastResult.Code(), broadcastResult.Codespace(), broadcastResult.RawLog(),
 		)
 	}
 	logger = logger.With("tx_hash", broadcastResult.Hash())
@@ -62,14 +62,14 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 	// Poll for inclusion of transaction
 	inclusionResult, err := b.txClient.Transaction(ctx, broadcastResult.Hash(), traceId)
 	if err != nil {
-		return fmt.Errorf("unable to get transaction status after broadcast: %w", err)
+		return "", fmt.Errorf("unable to get transaction status after broadcast: %w", err)
 	}
 	if !inclusionResult.IsSuccessful() {
-		return fmt.Errorf(
+		return "", fmt.Errorf(
 			"transaction failed after inclusion: code=%d, codespace=%s, raw_log=%s",
-			inclusionResult.Code(), inclusionResult.Codespace(), inclusionResult.RawLog(),
+			inclusionResult.Hash(), inclusionResult.Code(), inclusionResult.Codespace(), inclusionResult.RawLog(),
 		)
 	}
 
-	return nil
+	return inclusionResult.Hash(), nil
 }
