@@ -18,7 +18,7 @@ type broadcaster struct {
 	nodeClient rpc.NodeClient
 	txClient   rpc.TxClient
 
-	broadcastRetries         uint
+	maxAttempts              uint
 	retryDelay               time.Duration
 	pollingDelay             time.Duration
 	transactionTimeoutBlocks uint64
@@ -32,12 +32,15 @@ func NewBroadcaster(
 	builder Builder,
 	nodeClient rpc.NodeClient,
 	txClient rpc.TxClient,
-	broadcastRetries uint,
+	maxAttempts uint,
 	retryDelay time.Duration,
 	pollingDelay time.Duration,
 	transactionTimeoutBlocks uint64,
 	logger *log.Logger,
 ) (Broadcaster, error) {
+	if maxAttempts == 0 {
+		return nil, errors.New("max attempts must be positive")
+	}
 	if pollingDelay <= 0 {
 		return nil, errors.New("polling delay must be positive")
 	}
@@ -49,7 +52,7 @@ func NewBroadcaster(
 		builder:                  builder,
 		nodeClient:               nodeClient,
 		txClient:                 txClient,
-		broadcastRetries:         broadcastRetries,
+		maxAttempts:              maxAttempts,
 		retryDelay:               retryDelay,
 		pollingDelay:             pollingDelay,
 		transactionTimeoutBlocks: transactionTimeoutBlocks,
@@ -66,21 +69,31 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 
 	var i uint
 	var err error
-	for i = 0; i < b.broadcastRetries; i++ {
-
-		logger = logger.With("attempt", "i")
+	for i = 0; i < b.maxAttempts; i++ {
+		logger = logger.With("attempt", i+1)
 		logger.Debug("signing and broadcasting transaction")
 
 		// Broadcast and return hash if successful
 		var txResult rpc.TxResult
 		txResult, err = b.signAndBroadcast(ctx, msgs, memo, traceId)
-		if err != nil {
+		if err == nil {
 			return txResult.Hash(), nil
 		}
+
+		// Short circuit if loop is complete
+		if i+1 == b.maxAttempts {
+			break
+		}
+
 		logger.Debug("broadcast failed", "result", txResult, "err", err)
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(b.retryDelay):
+		}
 	}
 
-	return "", fmt.Errorf("unable to broadcast transaction after %d attempts, last error: %w", b.broadcastRetries, err)
+	return "", fmt.Errorf("unable to broadcast transaction after %d attempts, last error: %w", b.maxAttempts, err)
 }
 
 // Helpers
