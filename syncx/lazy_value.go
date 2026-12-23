@@ -2,10 +2,10 @@ package syncx
 
 import (
 	"context"
-
-	"tailscale.com/util/singleflight"
+	"sync"
 
 	"github.com/tessellated-io/pickaxe/traceid"
+	"tailscale.com/util/singleflight"
 )
 
 type lazyValue[T any] struct {
@@ -13,6 +13,7 @@ type lazyValue[T any] struct {
 	value        T
 	fetchFn      func(ctx context.Context, traceId traceid.TraceId) (T, error)
 	singleFlight *singleflight.Group[string, T]
+	mu           *sync.RWMutex
 }
 
 var _ LazyValue[any] = (*lazyValue[any])(nil)
@@ -26,6 +27,7 @@ func NewLazyValue[T any](
 		value:        zeroT,
 		fetchFn:      fetchFn,
 		singleFlight: &singleflight.Group[string, T]{},
+		mu:           &sync.RWMutex{},
 	}
 
 	return l
@@ -34,14 +36,20 @@ func NewLazyValue[T any](
 // LazyValue
 
 func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, error) {
-	var zeroT T
+	// Fast path: if initialized, simply return the value
+	value, initialized := l.peek()
+	if initialized {
+		return value, nil
+	}
 
 	// Single flight the fetch
+	var zeroT T
 	singleFlightKey := "lazy_value_fetch"
 	singleFlightFn := func(ctx context.Context) (T, error) {
-		// Peek to see if anyone beat us in a race
-		if l.initialized {
-			return l.value, nil
+		// Peek to see if anyone beat us in a race to get single flight to run
+		value, initialized := l.peek()
+		if initialized {
+			return value, nil
 		}
 
 		// Otherwise we must fetch
@@ -52,10 +60,15 @@ func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, err
 		}
 
 		// Initialize the value
-		l.value = val
-		l.initialized = true
+		l.initialize(val)
 
-		return l.value, nil
+		return val, nil
+	}
+
+	// Check that our context isn't complete before initializing the singleflight operation, which prevents needless channel and goroutine
+	// allocations.
+	if err := ctx.Err(); err != nil {
+		return zeroT, err
 	}
 	resultCh := l.singleFlight.DoChanContext(ctx, singleFlightKey, singleFlightFn)
 
@@ -66,4 +79,24 @@ func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, err
 	case result := <-resultCh:
 		return result.Val, result.Err
 	}
+
+}
+
+// Helpers
+
+// Returns (value, isInitialized) behind a lock
+func (l *lazyValue[T]) peek() (T, bool) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
+	return l.value, l.initialized
+}
+
+// Initializes the value behind a lock
+func (l *lazyValue[T]) initialize(value T) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.initialized = true
+	l.value = value
 }
