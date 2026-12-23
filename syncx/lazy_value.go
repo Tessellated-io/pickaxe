@@ -7,8 +7,6 @@ import (
 	"github.com/tessellated-io/pickaxe/contextx"
 	"github.com/tessellated-io/pickaxe/traceid"
 	"tailscale.com/util/singleflight"
-
-	"github.com/tessellated-io/pickaxe/traceid"
 )
 
 type lazyValue[T any] struct {
