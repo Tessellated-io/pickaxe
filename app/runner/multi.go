@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tessellated-io/fractal/core/log"
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // MultiRunner runs several runners concurrently and asks all of them to stop as soon as the first one finishes. Run returns nil when

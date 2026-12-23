@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tessellated-io/fractal/core/log"
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // NOTE: These tests swap the package-level notifySignals/stopSignals hooks and some drive the shared root through Run. That is safe only

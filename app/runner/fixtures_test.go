@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tessellated-io/fractal/core/log"
-	"github.com/tessellated-io/fractal/core/runner"
+	"github.com/tessellated-io/pickaxe/app/runner"
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // Global objects

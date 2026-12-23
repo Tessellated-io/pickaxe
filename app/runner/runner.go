@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	corecontext "github.com/tessellated-io/fractal/core/context"
-	"github.com/tessellated-io/fractal/core/log"
+	 "github.com/tessellated-io/pickaxe/contextx"
+	"github.com/tessellated-io/pickaxe/log"
 )
 
 // Returned, wrapped, by Run when a task that was told to stop has not returned by the end of the cleanup timeout. The task's goroutine
@@ -197,7 +197,7 @@ func (r *runner) cleanupCompletedTask(taskErr error) error {
 
 // A task that was told to stop is allowed to return a context error. That is a clean exit rather than a failure, so it is sanitized to nil.
 func (r *runner) sanitizeStoppedTaskError(err error) error {
-	if corecontext.IsContextError(err) {
+	if contextx.IsContextError(err) {
 		r.logger.Info("stopped task returned a context error, sanitizing", "error", err)
 		return nil
 	}

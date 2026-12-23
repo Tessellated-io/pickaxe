@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tessellated-io/fractal/core/runner"
+	"github.com/tessellated-io/pickaxe/app/runner"
 )
 
 func TestMultiRunner_RunsMultiple(t *testing.T) {
