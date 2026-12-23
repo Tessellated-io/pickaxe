@@ -3,6 +3,7 @@ module github.com/tessellated-io/pickaxe
 go 1.27.4
 
 require (
+	cosmossdk.io/math v1.5.3
 	github.com/cosmos/cosmos-sdk v0.55.2
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
 	github.com/dpotapov/slogpfx v0.0.0-20230917063348-41a73c95c536
@@ -20,7 +21,6 @@ require (
 	cosmossdk.io/depinject v1.2.1 // indirect
 	cosmossdk.io/errors v1.1.0 // indirect
 	cosmossdk.io/log/v2 v2.1.0 // indirect
-	cosmossdk.io/math v1.5.3 // indirect
 	cosmossdk.io/schema v1.1.0 // indirect
 	filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect

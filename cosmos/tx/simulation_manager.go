@@ -12,36 +12,36 @@ import (
 )
 
 type simulationManager struct {
-	txClient  rpc.TxClient
-	gasFactor float64
+	txClient rpc.TxClient
 
 	logger *log.Logger
 }
 
 // NewSimulation manager creates a new simulation manager.
-// gasFactor is the amount to scale the simulation result's gas by.
 func NewSimulationManager(
 	txClient rpc.TxClient,
-	gasFactor float64,
 	logger *log.Logger,
-) (SimulationManager, error) {
-	if gasFactor <= 0 || math.IsNaN(gasFactor) || math.IsInf(gasFactor, 0) {
-		return nil, fmt.Errorf("invalid gas factor: %f", gasFactor)
-	}
-
+) SimulationManager {
 	s := &simulationManager{
-		txClient:  txClient,
-		gasFactor: gasFactor,
-		logger:    logger.With("gas_factor", gasFactor, "module", "cosmos_simulation_manager"),
+		txClient: txClient,
+		logger:   logger.With("module", "cosmos_simulation_manager"),
 	}
 
-	return s, nil
+	return s
 }
 
 // SimulationManager
 
-func (s *simulationManager) GasRecommendationForTxBytes(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (uint64, error) {
-	logger := s.logger.With("trace_id", traceId)
+func (s *simulationManager) GasRecommendationForTxBytes(
+	ctx context.Context,
+	txBytes []byte,
+	gasFactor float64,
+	traceId traceid.TraceId,
+) (uint64, error) {
+	logger := s.logger.With("gas_factor", gasFactor, "trace_id", traceId)
+	if gasFactor <= 0 || math.IsNaN(gasFactor) || math.IsInf(gasFactor, 0) {
+		return 0, fmt.Errorf("invalid gas factor: %f", gasFactor)
+	}
 
 	result, err := s.txClient.Simulate(ctx, txBytes, traceId)
 	if err != nil {
@@ -49,7 +49,7 @@ func (s *simulationManager) GasRecommendationForTxBytes(ctx context.Context, txB
 	}
 	simGasUsed := result.GasUsed()
 
-	gasRecommendation, err := safeconv.Float64ToUint64(math.Ceil(float64(simGasUsed) * s.gasFactor))
+	gasRecommendation, err := safeconv.Float64ToUint64(math.Ceil(float64(simGasUsed) * gasFactor))
 	if err != nil {
 		return 0, fmt.Errorf("unable to scale gas recommendation: %w", err)
 	}
