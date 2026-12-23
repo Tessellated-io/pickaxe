@@ -23,6 +23,19 @@ func testGaugeConfig() *GaugeConfig {
 	}
 }
 
+func TestGaugeConfig_Clone(t *testing.T) {
+	config := testGaugeConfig()
+	clone := config.Clone()
+	require.Equal(t, config, clone)
+	require.NotSame(t, config, clone)
+
+	clone.MinimumIncrease = 0.5
+	require.Equal(t, 0.25, config.MinimumIncrease)
+
+	var missing *GaugeConfig
+	require.Nil(t, missing.Clone())
+}
+
 func TestNewGauge(t *testing.T) {
 	// A threshold and growth rates of one allow immediate adjustments at fixed factors.
 	config := testGaugeConfig()

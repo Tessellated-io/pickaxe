@@ -29,6 +29,16 @@ type GaugeConfig struct {
 	DecreaseFactorMaximum  float64
 }
 
+// Clone returns an independent copy of the config, or nil for a nil receiver.
+func (c *GaugeConfig) Clone() *GaugeConfig {
+	if c == nil {
+		return nil
+	}
+
+	clone := *c
+	return &clone
+}
+
 // Validate checks the initial value, bounds and adjustment factors.
 func (c *GaugeConfig) Validate() error {
 	if c == nil {
@@ -66,7 +76,7 @@ func (c *GaugeConfig) Validate() error {
 }
 
 type gauge struct {
-	config                GaugeConfig
+	config                *GaugeConfig
 	value                 float64
 	consecutiveSuccesses  int
 	lastSuccessfulValue   *float64
@@ -80,7 +90,7 @@ func newGauge(config *GaugeConfig) (*gauge, error) {
 	}
 
 	return &gauge{
-		config:                *config,
+		config:                config.Clone(),
 		value:                 config.InitialValue,
 		currentIncreaseFactor: config.InitialIncreaseFactor,
 		currentDecreaseFactor: config.InitialDecreaseFactor,
