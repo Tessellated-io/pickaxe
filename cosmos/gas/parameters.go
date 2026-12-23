@@ -8,7 +8,7 @@ type gasParameters struct {
 
 var _ GasParameters = (*gasParameters)(nil)
 
-func NewGasParameters(gasPrice float64, gasFactor float64, feeDenom string) GasParameters {
+func NewGasParameters(gasPrice, gasFactor float64, feeDenom string) GasParameters {
 	g := &gasParameters{
 		gasPrice:  gasPrice,
 		gasFactor: gasFactor,
