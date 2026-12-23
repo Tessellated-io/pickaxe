@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
 	"github.com/tessellated-io/pickaxe/log"
@@ -118,7 +121,7 @@ func (b *broadcaster) signAndBroadcast(ctx context.Context, msgs []types.Msg, me
 	// Get the current block height
 	currentBlockHeight, err := b.nodeClient.LatestBlockHeight(ctx, traceId)
 	if err != nil {
-		return nil, fmt.Errorf("unable to get latest block height to set transaction timeout: %w", err)
+		return nil, fmt.Errorf("unable to get latest block height to set transaction timeout: %w", preBroadcastError(err))
 	}
 	timeoutBlockHeight := currentBlockHeight + b.transactionTimeoutBlocks
 	if timeoutBlockHeight < currentBlockHeight {
@@ -128,7 +131,7 @@ func (b *broadcaster) signAndBroadcast(ctx context.Context, msgs []types.Msg, me
 	// Sign the transaction
 	signedTransactionBytes, err := b.builder.BuildSignedTransaction(ctx, msgs, memo, timeoutBlockHeight, traceId)
 	if err != nil {
-		return nil, err
+		return nil, preBroadcastError(err)
 	}
 
 	// Broadcast the transaction
@@ -208,7 +211,36 @@ func (b *broadcaster) waitForTxInclusion(ctx context.Context, hash string, timeo
 	}
 }
 
+var errTransientBeforeBroadcast = errors.New("transient failure before broadcast")
+
+// Mark transient RPC failures only while we know the transaction hasn't been submitted.
+// The same status from Broadcast can mean the node accepted the transaction but the response was lost.
+func preBroadcastError(err error) error {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded:
+		return fmt.Errorf("%w: %w", errTransientBeforeBroadcast, err)
+	default:
+		return err
+	}
+}
+
+// A retry builds a new transaction with a fresh sequence. Never rebuild on an
+// unknown outcome, including a timeout while polling for inclusion.
 func isRetryable(txResult rpc.TxResult, err error) bool {
-	// TODO
-	return false
+	if err == nil {
+		return false
+	}
+	if txResult == nil {
+		return errors.Is(err, errTransientBeforeBroadcast)
+	}
+	if txResult.Stage() != rpc.TxStageBroadcast || txResult.Codespace() != sdkerrors.RootCodespace {
+		return false
+	}
+
+	switch txResult.Code() {
+	case sdkerrors.ErrMempoolIsFull.ABCICode(), sdkerrors.ErrTxTimeoutHeight.ABCICode():
+		return true
+	default:
+		return false
+	}
 }
