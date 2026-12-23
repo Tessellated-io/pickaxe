@@ -65,6 +65,9 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 		return "", fmt.Errorf("unable to get latest block height to set transaction timeout: %w", err)
 	}
 	timeoutBlockHeight := currentBlockHeight + b.transactionTimeoutBlocks
+	if timeoutBlockHeight < currentBlockHeight {
+		return "", errors.New("transaction timeout height overflow")
+	}
 
 	// Sign the transaction
 	signedTransactionBytes, err := b.builder.BuildSignedTransaction(ctx, msgs, memo, timeoutBlockHeight, traceId)
