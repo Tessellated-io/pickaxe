@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	 "github.com/tessellated-io/pickaxe/contextx"
+	"github.com/tessellated-io/pickaxe/contextx"
 	"github.com/tessellated-io/pickaxe/log"
 )
 
