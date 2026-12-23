@@ -82,6 +82,10 @@ func (t *txResult) Stage() TxStage {
 	return t.stage
 }
 
+func (t *txResult) IsSuccessful() bool {
+	return t.code == 0
+}
+
 // fmt.Stringer
 
 func (t *txResult) String() string {
