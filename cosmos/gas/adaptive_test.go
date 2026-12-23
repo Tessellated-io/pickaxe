@@ -22,9 +22,10 @@ func testChainConfig() ChainConfig {
 
 func TestNewAdaptiveManager(t *testing.T) {
 	config := testChainConfig()
+	paddedChainId := " cosmoshub-4 "
 	configs := map[string]ChainConfig{
-		" cosmoshub-4 ": config,
-		"other-1":       config,
+		paddedChainId: config,
+		"other-1":     config,
 	}
 	manager, err := NewAdaptiveManager(configs)
 	require.NoError(t, err)
@@ -60,7 +61,8 @@ func TestNewAdaptiveManagerInvalidChainIds(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrEmptyChainId)
 	require.Nil(t, manager)
 
-	manager, err = NewAdaptiveManager(map[string]ChainConfig{"chain": config, " chain ": config})
+	paddedChainId := " chain "
+	manager, err = NewAdaptiveManager(map[string]ChainConfig{"chain": config, paddedChainId: config})
 	require.ErrorContains(t, err, "cannot be configured multiple times")
 	require.Nil(t, manager)
 }
