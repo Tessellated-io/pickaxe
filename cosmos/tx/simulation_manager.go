@@ -22,7 +22,6 @@ func NewSimulationManager(
 	txClient rpc.TxClient,
 	logger *log.Logger,
 ) SimulationManager {
-
 	s := &simulationManager{
 		txClient: txClient,
 		logger:   logger.With("module", "cosmos_simulation_manager"),
