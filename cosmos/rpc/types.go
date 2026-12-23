@@ -103,6 +103,9 @@ type TxClient interface {
 
 // NodeClient is a client for getting information about a node
 type NodeClient interface {
-	// Gets the chain id from the node. The chain id is cached after the first successful fetch.
+	// ChainId gets the chain id from the node. The chain id is cached after the first successful fetch
 	ChainId(ctx context.Context, traceId traceid.TraceId) (types.ChainId, error)
+
+	// LatestBlockHeight gets the latest block height from the chain
+	LatestBlockHeight(ctx context.Context, traceId traceid.TraceId) (uint64, error)
 }
