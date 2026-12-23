@@ -4,10 +4,6 @@ import (
 	"context"
 
 	sdktypes "github.com/cosmos/cosmos-sdk/types"
-<<<<<<< HEAD
-=======
-
->>>>>>> origin/main
 	"github.com/tessellated-io/pickaxe/traceid"
 )
 
