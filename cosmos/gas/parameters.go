@@ -1,15 +1,15 @@
 package gas
 
-type gasParameters struct {
+type parameters struct {
 	gasPrice  float64
 	gasFactor float64
 	feeDenom  string
 }
 
-var _ GasParameters = (*gasParameters)(nil)
+var _ Parameters = (*parameters)(nil)
 
-func NewGasParameters(gasPrice float64, gasFactor float64, feeDenom string) GasParameters {
-	g := &gasParameters{
+func NewParameters(gasPrice float64, gasFactor float64, feeDenom string) Parameters {
+	g := &parameters{
 		gasPrice:  gasPrice,
 		gasFactor: gasFactor,
 		feeDenom:  feeDenom,
@@ -19,18 +19,18 @@ func NewGasParameters(gasPrice float64, gasFactor float64, feeDenom string) GasP
 
 // GasParameters
 
-func (g *gasParameters) Denom() string {
+func (g *parameters) Denom() string {
 	return g.feeDenom
 }
 
-func (g *gasParameters) GasFactor() float64 {
+func (g *parameters) GasFactor() float64 {
 	return g.gasFactor
 }
 
-func (g *gasParameters) GasPrice() float64 {
+func (g *parameters) GasPrice() float64 {
 	return g.gasPrice
 }
 
-func (g *gasParameters) Clone() GasParameters {
-	return NewGasParameters(g.gasPrice, g.gasFactor, g.feeDenom)
+func (g *parameters) Clone() Parameters {
+	return NewParameters(g.gasPrice, g.gasFactor, g.feeDenom)
 }
