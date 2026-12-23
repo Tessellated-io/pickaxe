@@ -33,7 +33,14 @@ func NewBroadcaster(
 	pollingDelay time.Duration,
 	transactionTimeoutBlocks uint64,
 	logger *log.Logger,
-) Broadcaster {
+) (Broadcaster, error) {
+	if pollingDelay <= 0 {
+		return nil, errors.New("polling delay must be positive")
+	}
+	if transactionTimeoutBlocks == 0 {
+		return nil, errors.New("transaction timeout blocks must be positive")
+	}
+
 	b := &broadcaster{
 		builder:                  builder,
 		nodeClient:               nodeClient,
@@ -43,7 +50,7 @@ func NewBroadcaster(
 		logger:                   logger.With("module", "cosmos_tx_broadcaster"),
 	}
 
-	return b
+	return b, nil
 }
 
 // Broadcaster
@@ -55,7 +62,7 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 	// Get the current block height
 	currentBlockHeight, err := b.nodeClient.LatestBlockHeight(ctx, traceId)
 	if err != nil {
-		return "", fmt.Errorf("unable to get latest block height to set transaction timeout")
+		return "", fmt.Errorf("unable to get latest block height to set transaction timeout: %w", err)
 	}
 	timeoutBlockHeight := currentBlockHeight + b.transactionTimeoutBlocks
 
@@ -100,37 +107,46 @@ func (b *broadcaster) waitForTxInclusion(ctx context.Context, hash string, timeo
 	logger := b.logger.With("tx_hash", hash, "timeout_block_height", timeoutBlockHeight, "trace_id", traceId)
 	logger.Debug("polling for tx inclusion")
 
-	nextPollTime := time.Now()
+	ticker := time.NewTicker(b.pollingDelay)
+	defer ticker.Stop()
 	for {
-		nextPollTime = nextPollTime.Add(b.pollingDelay)
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(time.Until(nextPollTime)):
+		case <-ticker.C:
 		}
 
-		// Get the latest height
-		latestHeight, err := b.nodeClient.LatestBlockHeight(ctx, traceId)
-		if err != nil {
-			logger.Error("unable to poll for transaction inclusion, could not get latest block height, will retry", "error", err)
-			continue
+		// Determine whether the transaction has expired.
+		latestHeight, heightErr := b.nodeClient.LatestBlockHeight(ctx, traceId)
+		if heightErr != nil {
+			logger.Warn("unable to get latest block height", "error", heightErr)
 		}
-		logger = logger.With("latest_height", latestHeight)
+		expired := heightErr == nil && latestHeight > timeoutBlockHeight
 
-		// Poll for tx inclusion
+		// Always check for inclusion, even if the transaction has expired.
 		txResult, err := b.txClient.Transaction(ctx, hash, traceId)
 		if err == nil {
 			return txResult, nil
 		}
 
-		if errors.Is(err, rpc.ErrTransactionNotFound) {
-			if latestHeight > timeoutBlockHeight {
+		// The transaction can no longer be included.
+		if expired {
+			if errors.Is(err, rpc.ErrTransactionNotFound) {
 				return nil, ErrTransactionTimedOut
 			}
 
+			return nil, fmt.Errorf(
+				"unable to determine transaction status after expiration: %w",
+				err,
+			)
+		}
+
+		// Otherwise, continue polling.
+		if errors.Is(err, rpc.ErrTransactionNotFound) {
 			logger.Debug("transaction not found, will poll again")
 			continue
 		}
-		logger.Error("unable to poll for tx inclusion, will retry", "error", err)
+
+		logger.Warn("unable to poll for tx inclusion, will retry", "error", err)
 	}
 }
