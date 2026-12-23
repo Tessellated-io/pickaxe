@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/cosmos/cosmos-sdk/client"
 	sdktypes "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/types/tx/signing"
 	cosmoscrypto "github.com/tessellated-io/pickaxe/cosmos/crypto"
+	"github.com/tessellated-io/pickaxe/cosmos/gas"
 	"github.com/tessellated-io/pickaxe/cosmos/rpc"
 	"github.com/tessellated-io/pickaxe/crypto"
 	"github.com/tessellated-io/pickaxe/log"
@@ -14,8 +17,11 @@ import (
 )
 
 type builder struct {
-	authClient rpc.AuthClient
-	signer     crypto.Signer
+	authClient        rpc.AuthClient
+	gasManager        gas.Manager
+	signer            crypto.Signer
+	simulationManager SimulationManager
+	txConfig          client.TxConfig
 
 	cachedAddress   string
 	cachedAddressMu *sync.RWMutex
@@ -27,12 +33,18 @@ var _ Builder = (*builder)(nil)
 
 func NewBuilder(
 	authClient rpc.AuthClient,
+	gasManager gas.Manager,
 	signer crypto.Signer,
+	simulationManager SimulationManager,
+	txConfig client.TxConfig,
 	logger *log.Logger,
 ) Builder {
 	b := &builder{
-		authClient: authClient,
-		signer:     signer,
+		authClient:        authClient,
+		gasManager:        gasManager,
+		signer:            signer,
+		simulationManager: simulationManager,
+		txConfig:          txConfig,
 
 		cachedAddress:   "",
 		cachedAddressMu: &sync.RWMutex{},
@@ -45,10 +57,11 @@ func NewBuilder(
 
 // Builder
 
-func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Msg, traceId traceid.TraceId) error {
+func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Msg, memo string, traceId traceid.TraceId) error {
 	logger := b.logger.With("msg_count", len(msgs), "trace_id", traceId)
 	logger.Debug("building transactions from messages")
 
+	// Get signer address and signing information
 	signerAddress, err := b.getSignerAddress(ctx, traceId)
 	if err != nil {
 		return fmt.Errorf("unable to get signer address when building tx: %w", err)
@@ -65,8 +78,82 @@ func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Ms
 	logger = logger.With("account", accountNumber, "sequence", sequence)
 	logger.Debug("retrieved signing info for account")
 
-	
+	// Construct the transaction
+	txBuilder := b.txConfig.NewTxBuilder()
+	if err := txBuilder.SetMsgs(msgs...); err != nil {
+		return fmt.Errorf("unable to set transaction messages: %w", err)
+	}
+	txBuilder.SetMemo(memo)
 
+	// Setup signing parameters
+	signMode := signing.SignMode_SIGN_MODE_DIRECT
+	sigData := &signing.SingleSignatureData{
+		SignMode:  signMode,
+		Signature: nil,
+	}
+	sig := signing.SignatureV2{
+		PubKey:   publicKey,
+		Data:     sigData,
+		Sequence: sequence,
+	}
+	if err := txBuilder.SetSignatures(sig); err != nil {
+		return fmt.Errorf("unable to set signer information: %w", err)
+	}
+
+	// Simulate and setup gas parameters
+	unsignedTxBytes, err := b.txConfig.TxEncoder()(txBuilder.GetTx())
+	if err != nil {
+		return fmt.Errorf("unable to encode unsigned transaction: %w", err)
+	}
+	gasLimit, err := b.simulationManager.GasRecommendationForTxBytes(
+		ctx,
+		unsignedTxBytes,
+		traceId,
+	)
+	if err != nil {
+		return fmt.Errorf("unable to estimate gas: %w", err)
+	}
+	txBuilder.SetGasLimit(gasLimit)
+	txBuilder.SetFeeAmount(fees)
+
+	// Sign the transaction
+	signerData := authsigning.SignerData{
+		ChainID:       b.chainID,
+		AccountNumber: accountNumber,
+		Sequence:      sequence,
+		Address:       signerAddress,
+		PubKey:        publicKey,
+	}
+
+	signBytes, err := authsigning.GetSignBytesAdapter(
+		ctx,
+		b.txConfig.SignModeHandler(),
+		signMode,
+		signerData,
+		txBuilder.GetTx(),
+	)
+	if err != nil {
+		return fmt.Errorf("unable to generate sign bytes: %w", err)
+	}
+
+	signature, err := b.signer.Sign(ctx, signBytes, traceId)
+	if err != nil {
+		return fmt.Errorf("unable to sign transaction: %w", err)
+	}
+
+	sigData.Signature = signature
+
+	if err := txBuilder.SetSignatures(sig); err != nil {
+		return fmt.Errorf("unable to set transaction signature: %w", err)
+	}
+
+	// Encode tx bytes
+	txBytes, err := b.txConfig.TxEncoder()(txBuilder.GetTx())
+	if err != nil {
+		return fmt.Errorf("unable to encode signed transaction: %w", err)
+	}
+
+	return txBytes, nil
 }
 
 // Helpers
