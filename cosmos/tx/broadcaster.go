@@ -63,11 +63,11 @@ func (b *broadcaster) SignAndBroadcast(ctx context.Context, msgs []types.Msg, me
 	// Poll for inclusion of transaction
 	inclusionResult, err := b.txClient.Transaction(ctx, broadcastResult.Hash(), traceId)
 	if err != nil {
-		return "", fmt.Errorf("unable to get transaction status after broadcast: %w", err)
+		return "", fmt.Errorf("unable to get transaction %s status after broadcast: %w", broadcastResult.Hash(), err)
 	}
 	if !inclusionResult.IsSuccessful() {
 		return "", fmt.Errorf(
-			"transaction failed after inclusion: code=%d, codespace=%s, raw_log=%s",
+			"transaction failed after inclusion: tx_hash=%s, code=%d, codespace=%s, raw_log=%s",
 			inclusionResult.Hash(), inclusionResult.Code(), inclusionResult.Codespace(), inclusionResult.RawLog(),
 		)
 	}
