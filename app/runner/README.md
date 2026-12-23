@@ -6,8 +6,8 @@ Runner framework is made of `Runner`s and `Task`s.
 
 ## `Task`s
 
-`Task`s are an item of work (Ex. run an http server). They have a `Start` and `Cleanup` fn. These are called by a `Runner`, **you should never call
-cleanup directly**.
+Implement the [`Task` interface](types.go) in your application by defining `Name`, `Start`, and `Cleanup`.
+Pass the task to `runner.NewRunnerWithTask` and let the runner call `Start` and `Cleanup`.
 
 ### Lifecycle
 
@@ -18,18 +18,14 @@ A `Runner` drives a `Task` like this:
    deadline, or a shutdown signal). In that second case the runner cancels `Start`'s context and calls `Cleanup` **immediately, without waiting for
    `Start` to return**. `Start` and `Cleanup` therefore run concurrently during a shutdown, and `Cleanup` can even run before `Start` has executed a
    single line. Write both so that either ordering is fine: `Cleanup` must not depend on `Start` having finished, and `Start` must cope with its
-   resources being torn down under it. The http task, for instance, returns as soon as its context is canceled and leaves draining the server to
-   `Cleanup`.
+   resources being torn down under it.
 3. `Cleanup` gets a fresh context bounded by the runner's cleanup timeout. It is not derived from `Start`'s canceled context, so cleanup work can still
    make progress, but **`Cleanup` must respect that context** and return when it expires. A `Cleanup` that has not returned by then is abandoned and
    reported as `runner.ErrCleanupTimedOut`.
 4. After `Cleanup` returns, the runner waits for `Start` to return for whatever remains of the cleanup timeout; the timeout bounds cleanup and that
    wait together. A `Start` that has not returned by then is abandoned and reported as `runner.ErrTaskDidNotStop`.
 
-A `Task` instance is used for one `Run`; build a new one for each run. The standard server tasks enforce this: an `http.Server` cannot serve again after
-`Shutdown` and a `grpc.Server` cannot after `Stop`, so a second `Start` on `Http` or `Grpc` returns `task.ErrAlreadyStarted` instead of failing obscurely
-inside the server. A task you write may be re-runnable if its `Start` and `Cleanup` allow it (a `Timed` wrapping such a task can be run repeatedly); if it
-wraps something that cannot be restarted, guard against reuse the same way.
+Create a fresh `Task` for each `Run`. If your task owns a resource that cannot be restarted after cleanup, guard against reuse in `Start`.
 
 ### Contexts
 
@@ -44,26 +40,14 @@ will sanitize them.
 > `Runner` is smart about sanitizing context errors. Once the runner has been asked to stop, a `context.Canceled` or `context.DeadlineExceeded` returned by
 the task is treated as a clean exit. While the runner is still running, the same errors are reported, so a timed-out http request inside a `Task` is not hidden.
 
-That sanitizing is also why a failure during shutdown must not look like a context error. A task's `Start` frequently runs a sub-runner, and once the
-enclosing runner has been asked to stop, anything the sub-runner returns that wraps a context error is taken for a clean exit. So a cleanup that runs out
-of time is reported as `runner.ErrCleanupTimedOut` rather than `context.DeadlineExceeded`, and the http and grpc tasks report a drain that was cut off with
-a plain error rather than their context's. Do the same in a `Cleanup` of your own: **if it gives up because its context ended, return an error that does
-not wrap the context error**, or an enclosing runner will report the failure as a clean shutdown.
+When a task runs a sub-runner, the enclosing runner can mistake a cleanup failure that wraps a context error for a clean shutdown.
+The runner uses `runner.ErrCleanupTimedOut` to report a cleanup timeout. If your own `Cleanup` gives up because its context ended,
+return a distinct error that does not wrap the context error.
 
 ### Errors
 
-**Tasks are expected to sanitize their errors**, otherwise `Runner` will report the error. For instance, http server tasks should ignore `ErrServerClosed` errors from `ListenAndServe` (which is returned when `Shutdown` is called).
-
-### Defaults and Wrappers
-
-It's useful to think of tasks as wrappers (ex. a timed task can create a runner for task with a context cancellation). Some standard tasks (ex. run a grpc server)
-are also provided.
-
-The http and grpc tasks serve on a listener from the `nettrack.ConnFactory` they are built with, and take it by its concrete type: there is
-no other way to bind one. The factory is the metrics connection factory, which `core/metrics` reaches as `MetricsTrackingConnFactory`, so
-every connection a server accepts counts its bytes. Serving without instrumentation means building a factory on a tracker that discards
-its reports, a choice written down where it is made. The grpc task takes a server the caller has built, so the per-RPC metrics, which are
-interceptors and a stats handler on that server, remain the caller's to install.
+Handle expected shutdown errors inside your task. For example, if your task calls `http.Server.ListenAndServe`, treat
+`http.ErrServerClosed` as a clean exit when your own `Cleanup` shuts down the server.
 
 ### Synchronously and Sub `Runner`
 
