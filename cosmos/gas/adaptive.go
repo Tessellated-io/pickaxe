@@ -36,3 +36,26 @@ func (a *adaptiveManager) Parameters(ctx context.Context, chainId types.ChainId,
 
 	return NewParameters(chainConfig.gasPriceGauce.current(), chainConfig.gasFactorGauge.current(), chainConfig.feeDenom), nil
 }
+
+func (a *adaptiveManager) SendFeedback(chainId types.ChainId, feedback Feedback) error {
+	chainConfig, found := a.chainConfigs[chainId.String()]
+	if !found {
+		return fmt.Errorf("%w: %s", ErrNoConfigurationForChainId, chainId)
+	}
+
+	switch feedback {
+	case FeedbackSuccess:
+		chainConfig.gasFactorGauge.success()
+		chainConfig.gasPriceGauce.success()
+	case FeedbackGasLimitTooLow:
+		chainConfig.gasFactorGauge.failure()
+	case FeedbackPriceTooLow:
+		chainConfig.gasPriceGauce.failure()
+	case FeedbackUnknown:
+		fallthrough
+	default:
+		return fmt.Errorf("cannot handle feedback type %s", feedback)
+	}
+
+	return nil
+}

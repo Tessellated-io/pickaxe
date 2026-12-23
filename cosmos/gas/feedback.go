@@ -3,14 +3,14 @@ package gas
 import "fmt"
 
 const (
-	FeedbackUnknwon Feedback = iota
+	FeedbackUnknown Feedback = iota
 	FeedbackSuccess
 	FeedbackPriceTooLow
 	FeedbackGasLimitTooLow
 )
 
 var feedbackToText = map[Feedback]string{
-	FeedbackUnknwon:        "feedback_unknown",
+	FeedbackUnknown:        "feedback_unknown",
 	FeedbackSuccess:        "feedback_success",
 	FeedbackPriceTooLow:    "feedback_price_too_low",
 	FeedbackGasLimitTooLow: "feedback_gas_limit_too_low",

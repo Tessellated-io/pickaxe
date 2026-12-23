@@ -55,6 +55,7 @@ func (s *staticManager) Parameters(ctx context.Context, chainId types.ChainId, t
 	return params, nil
 }
 
-func (s *staticManager) SendFeedback(chainId types.ChainId, feedback Feedback) {
+func (s *staticManager) SendFeedback(chainId types.ChainId, feedback Feedback) error {
 	// Intentional no-op, staticManager does not adjust itself.
+	return nil
 }

@@ -26,5 +26,5 @@ type Manager interface {
 
 	// Provide feedback to the Manager about how the latest gas parameters performed. The gas manager is not thread safe, and does not
 	// correlate feedback to a particular set of parameters. Clients must provide a synchronization mechanism.
-	SendFeedback(chainId types.ChainId, feedback Feedback)
+	SendFeedback(chainId types.ChainId, feedback Feedback) error
 }
