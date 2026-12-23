@@ -1,5 +1,10 @@
 package gas
 
+import (
+	"fmt"
+	"math"
+)
+
 type gauge struct {
 	// Current value
 	value float64
@@ -21,7 +26,7 @@ type gauge struct {
 	decreaseFactorIncrease float64
 	decreaseFactorMaximum  float64
 
-	// The base amount to raise by, and how much to increaseit by on each failure
+	// The base amount to raise by, and how much to increase it by on each failure
 	increaseFactorBase     float64
 	currentIncreaseFactor  float64
 	increaseFactorIncrease float64
@@ -45,11 +50,39 @@ func newGauge(
 	minimumIncrease float64,
 	increaseFactorMaximum float64,
 
-	// The initial amount to decrease by on successes, and how much it should increase for each subsequent failure
+	// The initial factor to decrease by on successes, and how much it should increase for each subsequent success
 	initialDecreaseFactor float64,
 	decreaseFactorIncrease float64,
 	decreaseFactorMaximum float64,
-) *gauge {
+) (*gauge, error) {
+	if !isFinite(minimumValue) || minimumValue < 0 {
+		return nil, fmt.Errorf("minimum value must be finite and nonnegative: %g", minimumValue)
+	}
+	if !isFinite(maximumValue) || maximumValue <= minimumValue {
+		return nil, fmt.Errorf("maximum value must be finite and greater than %g: %g", minimumValue, maximumValue)
+	}
+	if !isFinite(initialValue) || initialValue < minimumValue || initialValue > maximumValue {
+		return nil, fmt.Errorf("initial value must be in [%g, %g]: %g", minimumValue, maximumValue, initialValue)
+	}
+	if consecutiveSuccessThreshold < 1 {
+		return nil, fmt.Errorf("consecutive success threshold must be positive: %d", consecutiveSuccessThreshold)
+	}
+
+	// Multiplication alone cannot raise a gauge from zero.
+	if !isFinite(minimumIncrease) || minimumIncrease < 0 {
+		return nil, fmt.Errorf("minimum increase must be finite and nonnegative: %g", minimumIncrease)
+	}
+	if minimumValue == 0 && minimumIncrease == 0 {
+		return nil, fmt.Errorf("minimum increase must be positive when the minimum value is zero")
+	}
+
+	if err := validateFactors("increase", initialIncreaseFactor, increaseFactorIncrease, increaseFactorMaximum); err != nil {
+		return nil, err
+	}
+	if err := validateFactors("decrease", initialDecreaseFactor, decreaseFactorIncrease, decreaseFactorMaximum); err != nil {
+		return nil, err
+	}
+
 	g := &gauge{
 		value: initialValue,
 
@@ -58,9 +91,6 @@ func newGauge(
 
 		consecutiveSuccesses:        0,
 		consecutiveSuccessThreshold: consecutiveSuccessThreshold,
-
-		// Negative numbers signify we were not decreasing
-		lastSuccessfulValue: nil,
 
 		increaseFactorBase:     initialIncreaseFactor,
 		currentIncreaseFactor:  initialIncreaseFactor,
@@ -74,7 +104,24 @@ func newGauge(
 		decreaseFactorMaximum:  decreaseFactorMaximum,
 	}
 
-	return g
+	return g, nil
+}
+
+func isFinite(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+func validateFactors(direction string, initial, growth, maximum float64) error {
+	if !isFinite(initial) || initial <= 1 {
+		return fmt.Errorf("initial %s factor must be finite and greater than one: %g", direction, initial)
+	}
+	if !isFinite(growth) || growth < 1 {
+		return fmt.Errorf("%s factor growth must be finite and at least one: %g", direction, growth)
+	}
+	if !isFinite(maximum) || maximum < initial {
+		return fmt.Errorf("maximum %s factor must be finite and at least %g: %g", direction, initial, maximum)
+	}
+	return nil
 }
 
 func (g *gauge) current() float64 {
