@@ -4,8 +4,9 @@ import (
 	"context"
 	"sync"
 
-	"github.com/tessellated-io/pickaxe/traceid"
 	"tailscale.com/util/singleflight"
+
+	"github.com/tessellated-io/pickaxe/traceid"
 )
 
 type lazyValue[T any] struct {
@@ -79,7 +80,6 @@ func (l *lazyValue[T]) Get(ctx context.Context, traceId traceid.TraceId) (T, err
 	case result := <-resultCh:
 		return result.Val, result.Err
 	}
-
 }
 
 // Helpers
