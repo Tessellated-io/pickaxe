@@ -12,14 +12,12 @@ import (
 )
 
 type simulationManager struct {
-	txClient  rpc.TxClient
-	gasFactor float64
+	txClient rpc.TxClient
 
 	logger *log.Logger
 }
 
 // NewSimulation manager creates a new simulation manager.
-// gasFactor is the amount to scale the simulation result's gas by.
 func NewSimulationManager(
 	txClient rpc.TxClient,
 	logger *log.Logger,
@@ -52,7 +50,7 @@ func (s *simulationManager) GasRecommendationForTxBytes(
 	}
 	simGasUsed := result.GasUsed()
 
-	gasRecommendation, err := safeconv.Float64ToUint64(math.Ceil(float64(simGasUsed) * s.gasFactor))
+	gasRecommendation, err := safeconv.Float64ToUint64(math.Ceil(float64(simGasUsed) * gasFactor))
 	if err != nil {
 		return 0, fmt.Errorf("unable to scale gas recommendation: %w", err)
 	}

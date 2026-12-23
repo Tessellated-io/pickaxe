@@ -3,6 +3,7 @@ package tx
 import (
 	"context"
 	"fmt"
+	"math"
 
 	cosmosmath "cosmossdk.io/math"
 	"github.com/cosmos/cosmos-sdk/client"
@@ -91,7 +92,7 @@ func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Ms
 	if err != nil {
 		return nil, fmt.Errorf("unable to get signer address when building tx: %w", err)
 	}
-	logger = logger.With("address")
+	logger = logger.With("address", signerAddress)
 	logger.Debug("determined signer address")
 
 	signerAccount, err := b.authClient.Account(ctx, signerAddress, traceId)
@@ -148,13 +149,20 @@ func (b *builder) BuildSignedTransaction(ctx context.Context, msgs []sdktypes.Ms
 	txBuilder.SetGasLimit(gasLimit)
 
 	// Set the fees for the transaction based on the gas limit
-	feeAmount, err := safeconv.Float64ToUint64(float64(gasLimit) * gasParameters.GasPrice())
+	feeAmount, err := safeconv.Float64ToUint64(
+		math.Ceil(float64(gasLimit) * gasParameters.GasPrice()),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("unable to calculate fees for tx: %w", err)
 	}
+
+	feeDenom := gasParameters.Denom()
+	if err := sdktypes.ValidateDenom(feeDenom); err != nil {
+		return nil, fmt.Errorf("invalid fee denomination: %w", err)
+	}
 	fees := []sdktypes.Coin{
 		{
-			Denom:  gasParameters.Denom(),
+			Denom:  feeDenom,
 			Amount: cosmosmath.NewIntFromUint64(feeAmount),
 		},
 	}
@@ -228,7 +236,7 @@ func (b *builder) getSignerAddress(ctx context.Context, traceId traceid.TraceId)
 	// Get the address prefix for the signer
 	addressPrefix, err := b.authClient.Bech32Prefix(ctx, traceId)
 	if err != nil {
-		return "", fmt.Errorf("unable to get address prefix for signer: %w")
+		return "", fmt.Errorf("unable to get address prefix for signer: %w", err)
 	}
 
 	// Derive an address
