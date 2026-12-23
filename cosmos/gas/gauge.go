@@ -25,8 +25,8 @@ type gauge struct {
 	increaseFactorBase     float64
 	currentIncreaseFactor  float64
 	increaseFactorIncrease float64
-	increaseFactorMinimum  float64
 	increaseFactorMaximum  float64
+	minimumIncrease        float64
 }
 
 func newGauge(
@@ -42,7 +42,7 @@ func newGauge(
 	// The initial factor to increase by on failures, and how much it should increase for each subsequent failure
 	initialIncreaseFactor float64,
 	increaseFactorIncrease float64,
-	increaseFactorMinimum float64,
+	minimumIncrease float64,
 	increaseFactorMaximum float64,
 
 	// The initial amount to decrease by on successes, and how much it should increase for each subsequent failure
@@ -65,8 +65,8 @@ func newGauge(
 		increaseFactorBase:     initialIncreaseFactor,
 		currentIncreaseFactor:  initialIncreaseFactor,
 		increaseFactorIncrease: increaseFactorIncrease,
-		increaseFactorMinimum:  increaseFactorMinimum,
 		increaseFactorMaximum:  increaseFactorMaximum,
+		minimumIncrease:        minimumIncrease,
 
 		decreaseFactorBase:     initialDecreaseFactor,
 		currentDecreaseFactor:  initialDecreaseFactor,
@@ -94,7 +94,7 @@ func (g *gauge) success() {
 		g.lastSuccessfulValue = new(g.value)
 
 		// Update the value
-		g.value = boundValue(g.value/g.currentIncreaseFactor, g.minimumValue, g.maximumValue)
+		g.value = boundValue(g.value/g.currentDecreaseFactor, g.minimumValue, g.maximumValue)
 
 		// Update the current lower factor
 		g.currentDecreaseFactor = boundValue(g.currentDecreaseFactor*g.decreaseFactorIncrease, g.decreaseFactorBase, g.decreaseFactorMaximum)
@@ -117,6 +117,13 @@ func (g *gauge) failure() {
 		if newValue-g.value < g.increaseFactorMinimum {
 			newValue = g.value + g.increaseFactorMinimum
 		}
+
+		// Only update a last successful value if we actually decreased.
+		g.lastSuccessfulValue = nil
+		if newValue < g.value {
+			g.lastSuccessfulValue = new(g.value)
+		}
+
 		g.value = boundValue(newValue, g.minimumValue, g.maximumValue)
 
 		// Update the increase factor for next time
