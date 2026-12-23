@@ -90,11 +90,13 @@ func (g *gauge) success() {
 
 	// If above threshold, try to lower
 	if g.consecutiveSuccesses >= g.consecutiveSuccessThreshold {
-		// Save our last good state
-		g.lastSuccessfulValue = new(g.value)
-
 		// Update the value
-		g.value = boundValue(g.value/g.currentDecreaseFactor, g.minimumValue, g.maximumValue)
+		g.lastSuccessfulValue = nil
+		newValue := boundValue(g.value/g.currentDecreaseFactor, g.minimumValue, g.maximumValue)
+		if newValue < g.value {
+			g.lastSuccessfulValue = new(g.value)
+		}
+		g.value = newValue
 
 		// Update the current lower factor
 		g.currentDecreaseFactor = boundValue(g.currentDecreaseFactor*g.decreaseFactorIncrease, g.decreaseFactorBase, g.decreaseFactorMaximum)
@@ -114,14 +116,8 @@ func (g *gauge) failure() {
 	} else {
 		// Not testing a new value, so increase the guarge. Make sure we have a minimum increase, otherwise we might get stuck on 0.
 		newValue := g.value * g.currentIncreaseFactor
-		if newValue-g.value < g.increaseFactorMinimum {
-			newValue = g.value + g.increaseFactorMinimum
-		}
-
-		// Only update a last successful value if we actually decreased.
-		g.lastSuccessfulValue = nil
-		if newValue < g.value {
-			g.lastSuccessfulValue = new(g.value)
+		if newValue-g.value < g.minimumIncrease {
+			newValue = g.value + g.minimumIncrease
 		}
 
 		g.value = boundValue(newValue, g.minimumValue, g.maximumValue)
