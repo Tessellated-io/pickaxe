@@ -6,6 +6,7 @@ import (
 	"math/big"
 
 	"github.com/tessellated-io/pickaxe/traceid"
+	"github.com/tessellated-io/pickaxe/types"
 )
 
 // Account is an account on a blockchain
@@ -73,7 +74,7 @@ type AuthClient interface {
 	// Account gets account details for an address
 	Account(ctx context.Context, address string, traceId traceid.TraceId) (Account, error)
 
-	// Bech32Prefix retrieves the account address prefix used by the chain. Address prefixes are cached after the initial successful fetch.
+	// Bech32Prefix retrieves the account address prefix used by the chain. The address prefix is cached after the first successful fetch.
 	Bech32Prefix(ctx context.Context, traceId traceid.TraceId) (string, error)
 }
 
@@ -85,8 +86,7 @@ type BankClient interface {
 
 // TxClient is a client for working with transactions
 type TxClient interface {
-	// Broadcast submits the given transaction bytes and waits for CheckTx.
-	// Callers must inspect TxResult.Code() to determine whether the
+	// Broadcast submits the given transaction bytes and waits for CheckTx. Callers must inspect TxResult.Code() to determine whether the
 	// transaction was accepted. Acceptance does not guarantee inclusion.
 	Broadcast(ctx context.Context, txBytes []byte, traceId traceid.TraceId) (TxResult, error)
 
@@ -95,4 +95,10 @@ type TxClient interface {
 
 	// Transaction retrieves a transaction from the chain
 	Transaction(ctx context.Context, hash string, traceId traceid.TraceId) (TxResult, error)
+}
+
+// NodeClient is a client for getting information about a node
+type NodeClient interface {
+	// Gets the chain id from the node. The chain id is cached after the first successful fetch.
+	ChainId(ctx context.Context, traceId traceid.TraceId) (types.ChainId, error)
 }
