@@ -4,11 +4,8 @@ import (
 	"context"
 	"sync"
 
-<<<<<<< HEAD
 	"github.com/tessellated-io/pickaxe/contextx"
 	"github.com/tessellated-io/pickaxe/traceid"
-=======
->>>>>>> 49c96601fa73dbc74aff89cf953a2e91669a5cbc
 	"tailscale.com/util/singleflight"
 
 	"github.com/tessellated-io/pickaxe/traceid"
