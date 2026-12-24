@@ -1,0 +1,202 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"sync"
+)
+
+// Runner lifecycle state
+type runnerState uint8
+
+const (
+	runnerStateReady runnerState = iota
+	runnerStateRunning
+	runnerStateStopRequested // stop has been called
+	runnerStateStopping      // stop has been called, and the internal stop call has been completed
+	runnerStateStopped       // stop has been called, and the internal stop call has been completed, and the task has finished
+	runnerStateCleaningUp
+	runnerStateCleanedUp
+)
+
+var runnerStateToText = map[runnerState]string{
+	runnerStateReady:         "runner_state_ready",
+	runnerStateRunning:       "runner_state_running",
+	runnerStateStopRequested: "runner_state_stop_requested",
+	runnerStateStopping:      "runner_state_stopping",
+	runnerStateStopped:       "runner_state_stopped",
+	runnerStateCleaningUp:    "runner_state_cleaning_up",
+	runnerStateCleanedUp:     "runnerStateCleanedUp",
+}
+
+// fmt.Stringer
+
+func (r runnerState) String() string {
+	str, ok := runnerStateToText[r]
+	if ok {
+		return str
+	}
+	return fmt.Sprintf("unknown runner state: %d", r)
+}
+
+// runnable is a component that a runner manages. In practice, this is always a Task or a Resource
+type runnable interface {
+	Name() string
+}
+
+// runner is a wrapper around a runnable that managers lifecycle and discovers what methods are callable.
+// commands on runners only return errors if the lifecycle state itself is mismanaged. Under correct call ordering, no calls to runner
+// should return an error. Clients should call getErrors() at the end of a lifecycle to inspect the errors.
+type runner struct {
+	component runnable
+
+	mu             *sync.Mutex
+	cancelRunCtx   context.CancelFunc
+	lifecycleErr   error
+	lifecycleState runnerState
+
+	runErr     error
+	stopErr    error
+	cleanupErr error
+
+	runDoneCh chan interface{}
+}
+
+func newRunner(component runnable) *runner {
+	r := &runner{
+		component:      component,
+		mu:             &sync.Mutex{},
+		cancelRunCtx:   nil,
+		lifecycleErr:   nil,
+		lifecycleState: runnerStateReady,
+		runDoneCh:      make(chan interface{}, 1),
+	}
+	return r
+}
+
+// CleanableTask / StoppableTask
+
+func (r *runner) Name() string {
+	// Pass through the component's name
+	return r.component.Name()
+}
+
+// Asynchronously start the task. Completion is sent via the returned channel. For wrapped tasks that do not run, this channel will be
+// populated immediately.
+func (r *runner) Start(ctx context.Context) (chan<- interface{}, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	// If runner is stopped, return an error
+	if r.lifecycleState > runnerStateReady {
+		return nil, fmt.Errorf("cannot start %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
+	}
+
+	// Check if the component can run
+	task, ok := r.component.(Task)
+	if !ok {
+		// If not runnable, nothing to do, send to channel immediately
+		r.runDoneCh <- nil
+		return r.runDoneCh, nil
+	}
+
+	// Fork the context and capture the cancellation fn
+	runCtx, cancel := context.WithCancel(ctx)
+	r.cancelRunCtx = cancel
+
+	// Start the task in the background, plumbing the error to the shared error collator
+	go func() {
+		err := task.Start(runCtx)
+
+		// Acquire mutex, update lifecycle state, set the run err and populate the channel
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.lifecycleState = runnerStateStopped
+		r.runErr = err
+		r.runDoneCh <- nil
+	}()
+
+	// Update state to be running
+	r.lifecycleState = runnerStateRunning
+
+	return r.runDoneCh, nil
+}
+
+func (r *runner) Stop(ctx context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	// Check that we are not already stopped
+	if r.lifecycleState >= runnerStateStopRequested {
+		return fmt.Errorf("cannot initiate stop for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
+	}
+
+	// Set our state to stop requested, and defer a call to set the state to stopping
+	r.lifecycleState = runnerStateStopRequested
+	defer func() {
+		r.lifecycleState = runnerStateStopping
+	}()
+
+	// Check if anything is started. This covers the case where stopped is called before start, and the case where the wrapped component isn't
+	// a task
+	if r.cancelRunCtx == nil {
+		return nil
+	}
+
+	// Check if the component has a Stop fn
+	stoppable, ok := r.component.(StoppableTask)
+	if !ok {
+		// Nothing to do
+		return nil
+	}
+
+	// Request a stop, and keep track of the error
+	stopErr := stoppable.Stop(ctx)
+	r.stopErr = stopErr
+
+	return nil
+}
+
+func (r *runner) Cleanup(ctx context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	// Cannot only clean up tasks that have not been started, or which have fully stopped
+	if !(r.lifecycleState == runnerStateReady || r.lifecycleState == runnerStateStopped) {
+		return fmt.Errorf("unable to initiate cleanup for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
+	}
+
+	// Set state to cleaning up and defer a call to set the task as cleaned up
+	r.lifecycleState = runnerStateCleaningUp
+	defer func() {
+		r.lifecycleState = runnerStateCleanedUp
+	}()
+
+	// Check if wrapped component implements the Cleanable interface
+	cleanable, ok := r.component.(Cleanable)
+	if !ok {
+		// If it doesn't support the Cleanable interface, there is nothing to do
+		return nil
+	}
+
+	// Request a cleanup and keep track of the error
+	cleanupErr := cleanable.Cleanup(ctx)
+	r.cleanupErr = cleanupErr
+
+	return nil
+}
+
+// Public API
+
+// Returns (runErr, stopErr, cleanupErr, err). The final error is an error if this was called prior to cleanup completing
+func (r *runner) getErrors() (error, error, error, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	// Can only be called if the runner is fully cleaned up
+	if r.lifecycleState != runnerStateCleanedUp {
+		return nil, nil, nil, fmt.Errorf("unable to initiate cleanup for %s: invalid lifecycle state %s", r.Name(), r.lifecycleState)
+	}
+
+	return r.runErr, r.stopErr, r.cleanupErr, nil
+}
