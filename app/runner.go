@@ -52,14 +52,7 @@ type runner struct {
 
 	mu             *sync.Mutex
 	cancelRunCtx   context.CancelFunc
-	lifecycleErr   error
 	lifecycleState runnerState
-
-	runErr     error
-	stopErr    error
-	cleanupErr error
-
-	runDoneCh chan interface{}
 }
 
 func newRunner(component runnable) *runner {
@@ -67,9 +60,7 @@ func newRunner(component runnable) *runner {
 		component:      component,
 		mu:             &sync.Mutex{},
 		cancelRunCtx:   nil,
-		lifecycleErr:   nil,
 		lifecycleState: runnerStateReady,
-		runDoneCh:      make(chan interface{}, 1),
 	}
 	return r
 }
@@ -82,8 +73,8 @@ func (r *runner) Name() string {
 }
 
 // Asynchronously start the task. Completion is sent via the returned channel. For wrapped tasks that do not run, this channel will be
-// populated immediately.
-func (r *runner) Start(ctx context.Context) (<-chan interface{}, error) {
+// closed immediately.
+func (r *runner) Start(ctx context.Context) (<-chan error, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -92,12 +83,16 @@ func (r *runner) Start(ctx context.Context) (<-chan interface{}, error) {
 		return nil, fmt.Errorf("cannot start %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
 	}
 
+	// Create an async channel to signal done
+	runDoneCh := make(chan error, 1)
+
 	// Check if the component can run
 	task, ok := r.component.(Task)
 	if !ok {
 		// If not runnable, nothing to do, send to channel immediately
-		close(r.runDoneCh)
-		return r.runDoneCh, nil
+		runDoneCh <- nil
+		close(runDoneCh)
+		return runDoneCh, nil
 	}
 
 	// Fork the context and capture the cancellation fn
@@ -114,35 +109,37 @@ func (r *runner) Start(ctx context.Context) (<-chan interface{}, error) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.lifecycleState = runnerStateStopped
-		r.runErr = err
-		close(r.runDoneCh)
+		runDoneCh <- err
+		close(runDoneCh)
 	}()
 
 	// Update state to be running
 	r.lifecycleState = runnerStateRunning
 
-	return r.runDoneCh, nil
+	return runDoneCh, nil
 }
 
-func (r *runner) Stop(ctx context.Context) error {
+func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	// Check that we are not already stopped
 	if r.lifecycleState >= runnerStateStopRequested {
-		return fmt.Errorf("cannot initiate stop for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
+		return nil, fmt.Errorf("cannot initiate stop for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
 	}
 
 	// Set our state to stop requested, and defer a call to set the state to stopping
 	r.lifecycleState = runnerStateStopRequested
-	defer func() {
-		r.lifecycleState = runnerStateStopping
-	}()
+
+	// Create a channel to signal stop is complete
+	stopDoneCh := make(chan error, 1)
 
 	// Check if anything is started. This covers the case where stopped is called before start, and the case where the wrapped component isn't
 	// a task
 	if r.cancelRunCtx == nil {
-		return nil
+		stopDoneCh <- nil
+		close(stopDoneCh)
+		return stopDoneCh, nil
 	}
 
 	// Cancel the run context
@@ -152,56 +149,60 @@ func (r *runner) Stop(ctx context.Context) error {
 	stoppable, ok := r.component.(StoppableTask)
 	if !ok {
 		// Nothing to do
-		return nil
+		close(stopDoneCh)
+		return stopDoneCh, nil
 	}
 
 	// Request a stop, and keep track of the error
-	stopErr := stoppable.Stop(ctx)
-	r.stopErr = stopErr
+	go func() {
+		stopErr := stoppable.Stop(ctx)
 
-	return nil
+		// Acquire mutex, update lifecycle state, set the run err and close the channel
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.lifecycleState = runnerStateStopping
+		stopDoneCh <- stopErr
+		close(stopDoneCh)
+	}()
+
+	return stopDoneCh, nil
 }
 
-func (r *runner) Cleanup(ctx context.Context) error {
+func (r *runner) Cleanup(ctx context.Context) (<-chan error, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	// Cannot only clean up tasks that have not been started, or which have fully stopped
 	if !(r.lifecycleState == runnerStateReady || r.lifecycleState == runnerStateStopped) {
-		return fmt.Errorf("unable to initiate cleanup for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
+		return nil, fmt.Errorf("unable to initiate cleanup for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
 	}
+
+	// Make a channel for the result
+	cleanupDoneCh := make(chan error, 1)
 
 	// Set state to cleaning up and defer a call to set the task as cleaned up
 	r.lifecycleState = runnerStateCleaningUp
-	defer func() {
-		r.lifecycleState = runnerStateCleanedUp
-	}()
 
 	// Check if wrapped component implements the Cleanable interface
 	cleanable, ok := r.component.(Cleanable)
 	if !ok {
 		// If it doesn't support the Cleanable interface, there is nothing to do
-		return nil
+		cleanupDoneCh <- nil
+		close(cleanupDoneCh)
+		return cleanupDoneCh, nil
 	}
 
 	// Request a cleanup and keep track of the error
-	cleanupErr := cleanable.Cleanup(ctx)
-	r.cleanupErr = cleanupErr
+	go func() {
+		cleanupErr := cleanable.Cleanup(ctx)
 
-	return nil
-}
+		// Acquire mutex, update lifecycle state, set the run err and close the channel
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.lifecycleState = runnerStateCleanedUp
+		cleanupDoneCh <- cleanupErr
+		close(cleanupDoneCh)
+	}()
 
-// Public API
-
-// Returns (runErr, stopErr, cleanupErr, err). The final error is an error if this was called prior to cleanup completing
-func (r *runner) getErrors() (error, error, error, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	// Can only be called if the runner is fully cleaned up
-	if r.lifecycleState != runnerStateCleanedUp {
-		return nil, nil, nil, fmt.Errorf("unable to initiate cleanup for %s: invalid lifecycle state %s", r.Name(), r.lifecycleState)
-	}
-
-	return r.runErr, r.stopErr, r.cleanupErr, nil
+	return cleanupDoneCh, nil
 }
