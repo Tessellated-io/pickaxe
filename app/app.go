@@ -5,44 +5,33 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 
-	"github.com/bytedance/gopkg/util/logger"
 	"github.com/tessellated-io/pickaxe/log"
 )
 
-var watchdog = atomic.Bool{}
-
 type app struct {
-	componentsMu *sync.Mutex
-	tasks        []Task
-	resources    []Resource
+	mu        *sync.Mutex
+	tasks     []Task
+	resources []Resource
 
-	startedMu *sync.RWMutex
-	started   bool
+	started bool
 
 	logger *log.Logger
 }
 
 var _ App = (*app)(nil)
 
-func NewApp(logger *log.Logger) (App, error) {
-	alreadyInitialized := watchdog.Swap(true)
-	if alreadyInitialized {
-		return nil, errors.New("attempted to initialize more than one app, this is not a supported configuration")
-	}
-
+func NewApp(logger *log.Logger) App {
 	a := &app{
-		componentsMu: &sync.Mutex{},
-		tasks:        []Task{},
-		resources:    []Resource{},
+		mu:        &sync.Mutex{},
+		tasks:     []Task{},
+		resources: []Resource{},
 
-		startedMu: &sync.RWMutex{},
-		started:   false,
+		started: false,
 
 		logger: logger.With("module", "app"),
 	}
-	return a, nil
+	return a
 }
 
 // App
@@ -52,12 +41,12 @@ func (a *app) AddResource(r Resource) error {
 		return errors.New("cannot add nil resource to app")
 	}
 
-	if a.isStarted() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	if a.started {
 		return fmt.Errorf("cannot add resource %s to running app", r.Name())
 	}
-
-	a.componentsMu.Lock()
-	defer a.componentsMu.Unlock()
 
 	a.warnForDuplicateNames(r.Name())
 
@@ -70,12 +59,12 @@ func (a *app) AddTask(t Task) error {
 		return errors.New("cannot add nil task to app")
 	}
 
-	if a.isStarted() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	if a.started {
 		return fmt.Errorf("cannot add task %s to running app", t.Name())
 	}
-
-	a.componentsMu.Lock()
-	defer a.componentsMu.Unlock()
 
 	a.warnForDuplicateNames(t.Name())
 
@@ -87,6 +76,8 @@ func (a *app) Run(ctx context.Context) error {
 	// Set app as started. This prevents any other tasks/resources from being added to the app, making them immutable.
 	a.setRunning()
 
+	// TODO: prevent duplicate calls to run()
+
 	panic("unimplemented")
 }
 
@@ -96,16 +87,9 @@ func (a *app) Cleanup(ctx context.Context) error {
 
 // Helpers
 
-func (a *app) isStarted() bool {
-	a.startedMu.RLock()
-	defer a.startedMu.RUnlock()
-
-	return a.started
-}
-
 func (a *app) setRunning() {
-	a.startedMu.Lock()
-	defer a.startedMu.Unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
 
 	a.started = true
 }
@@ -124,8 +108,8 @@ func (a *app) warnForDuplicateNames(name string) {
 	}
 
 	if found {
-		logger.Warn(
-			"attempted to add a duplicate resource / task name. adding tasks and resoureces multiple times to the same app is not a supported configuration",
+		a.logger.Warn(
+			"multiple components registered with the same name",
 			"name", name,
 		)
 	}
