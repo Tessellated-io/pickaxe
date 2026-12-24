@@ -7,18 +7,21 @@ import (
 
 // Cleanable wrapper is a wrapper for a Cleanable that synchronizes calls to ensure Cleanup is only called once
 type cleanableWrapper struct {
-	delegate  Cleanable
-	cleanedUp bool
-	mu        *sync.Mutex
+	delegate Cleanable
+
+	mu         *sync.Mutex
+	cleanedUp  bool
+	cleanupErr error
 }
 
 var _ Cleanable = (*cleanableWrapper)(nil)
 
 func newCleanableWrapper(delegate Cleanable) Cleanable {
 	c := &cleanableWrapper{
-		delegate:  delegate,
-		cleanedUp: false,
-		mu:        &sync.Mutex{},
+		delegate:   delegate,
+		mu:         &sync.Mutex{},
+		cleanedUp:  false,
+		cleanupErr: nil,
 	}
 	return c
 }
@@ -30,11 +33,12 @@ func (c *cleanableWrapper) Cleanup(ctx context.Context) error {
 	defer c.mu.Unlock()
 
 	if c.cleanedUp {
-		return nil
+		return c.cleanupErr
 	}
 
 	err := c.delegate.Cleanup(ctx)
 	c.cleanedUp = true
+	c.cleanupErr = err
 
 	return err
 }
