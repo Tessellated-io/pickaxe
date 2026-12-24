@@ -83,7 +83,7 @@ func (r *runner) Name() string {
 
 // Asynchronously start the task. Completion is sent via the returned channel. For wrapped tasks that do not run, this channel will be
 // populated immediately.
-func (r *runner) Start(ctx context.Context) (chan<- interface{}, error) {
+func (r *runner) Start(ctx context.Context) (<-chan interface{}, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -96,7 +96,7 @@ func (r *runner) Start(ctx context.Context) (chan<- interface{}, error) {
 	task, ok := r.component.(Task)
 	if !ok {
 		// If not runnable, nothing to do, send to channel immediately
-		r.runDoneCh <- nil
+		close(r.runDoneCh)
 		return r.runDoneCh, nil
 	}
 
@@ -106,14 +106,16 @@ func (r *runner) Start(ctx context.Context) (chan<- interface{}, error) {
 
 	// Start the task in the background, plumbing the error to the shared error collator
 	go func() {
+		defer r.cancelRunCtx()
+
 		err := task.Start(runCtx)
 
-		// Acquire mutex, update lifecycle state, set the run err and populate the channel
+		// Acquire mutex, update lifecycle state, set the run err and close the channel
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.lifecycleState = runnerStateStopped
 		r.runErr = err
-		r.runDoneCh <- nil
+		close(r.runDoneCh)
 	}()
 
 	// Update state to be running
@@ -142,6 +144,9 @@ func (r *runner) Stop(ctx context.Context) error {
 	if r.cancelRunCtx == nil {
 		return nil
 	}
+
+	// Cancel the run context
+	r.cancelRunCtx()
 
 	// Check if the component has a Stop fn
 	stoppable, ok := r.component.(StoppableTask)
