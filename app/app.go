@@ -74,9 +74,10 @@ func (a *app) AddTask(t Task) error {
 
 func (a *app) Run(ctx context.Context) error {
 	// Set app as started. This prevents any other tasks/resources from being added to the app, making them immutable.
-	a.setRunning()
-
-	// TODO: prevent duplicate calls to run()
+	err := a.setRunning()
+	if err != nil {
+		return err
+	}
 
 	panic("unimplemented")
 }
@@ -87,11 +88,16 @@ func (a *app) Cleanup(ctx context.Context) error {
 
 // Helpers
 
-func (a *app) setRunning() {
+func (a *app) setRunning() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
+	if a.started {
+		return errors.New("cannot call run multiple times on an app")
+	}
+
 	a.started = true
+	return nil
 }
 
 func (a *app) warnForDuplicateNames(name string) {
