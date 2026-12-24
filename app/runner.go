@@ -53,6 +53,7 @@ type runner struct {
 	mu             *sync.Mutex
 	cancelRunCtx   context.CancelFunc
 	lifecycleState runnerState
+	runningCount   uint8
 }
 
 func newRunner(component runnable) *runner {
@@ -61,6 +62,7 @@ func newRunner(component runnable) *runner {
 		mu:             &sync.Mutex{},
 		cancelRunCtx:   nil,
 		lifecycleState: runnerStateReady,
+		runningCount:   0,
 	}
 	return r
 }
@@ -100,15 +102,14 @@ func (r *runner) Start(ctx context.Context) (<-chan error, error) {
 	r.cancelRunCtx = cancel
 
 	// Start the task in the background, plumbing the error to the shared error collator
+	r.runningCount++
 	go func() {
 		defer r.cancelRunCtx()
 
 		err := task.Start(runCtx)
 
 		// Acquire mutex, update lifecycle state, set the run err and close the channel
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.lifecycleState = runnerStateStopped
+		r.setRunComponentDone()
 		runDoneCh <- err
 		close(runDoneCh)
 	}()
@@ -154,13 +155,12 @@ func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 	}
 
 	// Request a stop, and keep track of the error
+	r.runningCount++
 	go func() {
 		stopErr := stoppable.Stop(ctx)
 
 		// Acquire mutex, update lifecycle state, set the run err and close the channel
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.lifecycleState = runnerStateStopping
+		r.setRunComponentDone()
 		stopDoneCh <- stopErr
 		close(stopDoneCh)
 	}()
@@ -205,4 +205,16 @@ func (r *runner) Cleanup(ctx context.Context) (<-chan error, error) {
 	}()
 
 	return cleanupDoneCh, nil
+}
+
+// Helpers
+
+func (r *runner) setRunComponentDone() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.runningCount--
+	if r.runningCount == 0 {
+		r.lifecycleState = runnerStateStopped
+	}
 }
