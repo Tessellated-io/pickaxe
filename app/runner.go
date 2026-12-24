@@ -50,19 +50,29 @@ type runnable interface {
 type runner struct {
 	component runnable
 
-	mu             *sync.Mutex
-	cancelRunCtx   context.CancelFunc
-	lifecycleState runnerState
-	runningCount   uint8
+	mu                   *sync.Mutex
+	cancelRunCtx         context.CancelFunc
+	lifecycleState       runnerState
+	remainingForFullStop uint8
 }
 
 func newRunner(component runnable) *runner {
+	var remainingForFullStop uint8 = 0
+	_, ok := component.(Task)
+	if ok {
+		remainingForFullStop++
+	}
+	_, ok = component.(StoppableTask)
+	if ok {
+		remainingForFullStop++
+	}
+
 	r := &runner{
-		component:      component,
-		mu:             &sync.Mutex{},
-		cancelRunCtx:   nil,
-		lifecycleState: runnerStateReady,
-		runningCount:   0,
+		component:            component,
+		mu:                   &sync.Mutex{},
+		cancelRunCtx:         nil,
+		lifecycleState:       runnerStateReady,
+		remainingForFullStop: remainingForFullStop,
 	}
 	return r
 }
@@ -102,7 +112,6 @@ func (r *runner) Start(ctx context.Context) (<-chan error, error) {
 	r.cancelRunCtx = cancel
 
 	// Start the task in the background, plumbing the error to the shared error collator
-	r.runningCount++
 	go func() {
 		defer r.cancelRunCtx()
 
@@ -155,7 +164,6 @@ func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 	}
 
 	// Request a stop, and keep track of the error
-	r.runningCount++
 	go func() {
 		stopErr := stoppable.Stop(ctx)
 
@@ -213,8 +221,8 @@ func (r *runner) setRunComponentDone() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.runningCount--
-	if r.runningCount == 0 {
+	r.remainingForFullStop--
+	if r.remainingForFullStop == 0 {
 		r.lifecycleState = runnerStateStopped
 	}
 }
