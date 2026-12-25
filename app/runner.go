@@ -18,6 +18,11 @@ type runnable interface {
 //
 // Each api method on a runner will return a channel that will read the error back from the lifecycle. In the case that a lifecycle hook is
 // not implemented, `nil` is immediately sent to the channel.
+//
+// Start and Stop execute asynchronously. Although callers must invoke Start before Stop, the underlying component's Stop method may execute
+// before, during, or after its Start method.
+//
+// Cleanup is permitted before startup or after both Start and Stop have completed. It never executes concurrently with either method.
 type runner struct {
 	component runnable
 
