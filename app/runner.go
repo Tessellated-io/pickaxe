@@ -6,54 +6,33 @@ import (
 	"sync"
 )
 
-// Runner lifecycle state
-type runnerState uint8
-
-const (
-	runnerStateReady runnerState = iota
-	runnerStateRunning
-	runnerStateStopRequested // stop has been called
-	runnerStateStopping      // stop has been called, and the internal stop call has been completed
-	runnerStateStopped       // stop has been called, and the internal stop call has been completed, and the task has finished
-	runnerStateCleaningUp
-	runnerStateCleanedUp
-)
-
-var runnerStateToText = map[runnerState]string{
-	runnerStateReady:         "runner_state_ready",
-	runnerStateRunning:       "runner_state_running",
-	runnerStateStopRequested: "runner_state_stop_requested",
-	runnerStateStopping:      "runner_state_stopping",
-	runnerStateStopped:       "runner_state_stopped",
-	runnerStateCleaningUp:    "runner_state_cleaning_up",
-	runnerStateCleanedUp:     "runnerStateCleanedUp",
-}
-
-// fmt.Stringer
-
-func (r runnerState) String() string {
-	str, ok := runnerStateToText[r]
-	if ok {
-		return str
-	}
-	return fmt.Sprintf("unknown runner state: %d", r)
-}
-
-// runnable is a component that a runner manages. In practice, this is always a Task or a Resource
+// runnable is a component that a runner manages. In practice, this is always a Task or a Resource.
 type runnable interface {
 	Name() string
 }
 
 // runner is a wrapper around a runnable that managers lifecycle and discovers what methods are callable.
-// commands on runners only return errors if the lifecycle state itself is mismanaged. Under correct call ordering, no calls to runner
-// should return an error. Clients should call getErrors() at the end of a lifecycle to inspect the errors.
+//
+// Commands on runners only return errors if the lifecycle state itself is mismanaged. Under correct call ordering, no calls to runner
+// should return an error.
+//
+// Each api method on a runner will return a channel that will read the error back from the lifecycle. In the case that a lifecycle hook is
+// not implemented, `nil` is immediately sent to the channel.
 type runner struct {
 	component runnable
 
-	mu                   *sync.Mutex
-	cancelRunCtx         context.CancelFunc
-	lifecycleState       runnerState
-	remainingForFullStop uint8
+	// mu protects all fields below
+	mu *sync.Mutex
+
+	// cancelRunCtx is the context that was forked to start the component
+	cancelRunCtx context.CancelFunc
+
+	// lifecycleState is the current state machine state the runner is in
+	lifecycleState runnerState
+
+	// remainingStepsBeforeStopped is how many steps remain until the runner is stopped. This is because a component with a start() and stop()
+	// that do asynchronous work could terminate in any order.
+	remainingStepsBeforeStopped uint8
 }
 
 func newRunner(component runnable) *runner {
@@ -63,115 +42,124 @@ func newRunner(component runnable) *runner {
 		cancelRunCtx:   nil,
 		lifecycleState: runnerStateReady,
 
-		// Start and stop can complete in any order. This is a counter for whether both have fully stopped.
-		remainingForFullStop: 2,
+		// Always set to 2. There are a number of edge cases around call ordering and missing methods. To simplify, we always decrement the
+		// counter in Start()/Stop(): synchronously if the component has no async work to perform, or at the completion of async work if it does
+		remainingStepsBeforeStopped: 2,
 	}
 	return r
 }
 
-// CleanableTask / StoppableTask
-
+// Runner passes through the component's name without modification
 func (r *runner) Name() string {
 	// Pass through the component's name
 	return r.component.Name()
 }
 
-// Asynchronously start the task. Completion is sent via the returned channel. For wrapped tasks that do not run, this channel will be
-// closed immediately.
 func (r *runner) Start(ctx context.Context) (<-chan error, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	// If runner is stopped, return an error
-	if r.lifecycleState > runnerStateReady {
+	// Runner has to be in the ready state.
+	if r.lifecycleState != runnerStateReady {
 		return nil, fmt.Errorf("cannot start %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
 	}
 
 	// Update state to be running
 	r.lifecycleState = runnerStateRunning
 
-	// Create an async channel to signal done
-	runDoneCh := make(chan error, 1)
+	// Create an async channel to send the error to the client
+	runCh := make(chan error, 1)
 
-	// Check if the component can run
+	// Check if component can run
 	task, ok := r.component.(Task)
 	if !ok {
-		r.setRunComponentDoneLocked()
+		// If component cannot run, then there is nothing to do. Decrement the remainingStepsBeforeStopped, and send nil as the result to the
+		// channel
+		r.setPhaseCompleteForStopLocked()
 
-		// If not runnable, nothing to do, send to channel immediately
-		runDoneCh <- nil
-		close(runDoneCh)
-		return runDoneCh, nil
+		runCh <- nil
+		close(runCh)
+
+		return runCh, nil
 	}
 
 	// Fork the context and capture the cancellation fn
 	runCtx, cancel := context.WithCancel(ctx)
 	r.cancelRunCtx = cancel
 
-	// Start the task in the background, plumbing the error to the shared error collator
+	// Start the task in the background
 	go func() {
 		defer r.cancelRunCtx()
 
 		err := task.Start(runCtx)
 
-		// Acquire mutex, update lifecycle state, set the run err and close the channel
-		r.setRunComponentDone()
-		runDoneCh <- err
-		close(runDoneCh)
+		// Decrement the remainingStepsBeforeStopped now that start has finished
+		r.setPhaseCompleteForStop()
+
+		// Send result to the client
+		runCh <- err
+		close(runCh)
 	}()
 
-	return runDoneCh, nil
+	return runCh, nil
 }
 
 func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	// Check that we are not already stopped
+	// Runner must be running to have stop called.
 	if r.lifecycleState != runnerStateRunning {
 		return nil, fmt.Errorf("cannot initiate stop for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
 	}
 
-	// Set our state to stop requested, and defer a call to set the state to stopping
+	// Set our state to stop requested
 	r.lifecycleState = runnerStateStopRequested
 
-	// Create a channel to signal stop is complete
-	stopDoneCh := make(chan error, 1)
+	// Create an async channel to send the error to the client
+	stopCh := make(chan error, 1)
 
-	// Check if anything is started. This covers the case where the wrapped component isn't a task
+	// Check if anything is started. This covers the case where the wrapped component isn't a task. The initial check in this method that the
+	// lifecycle state was running guarantees that Start() has been called and the runner had a chance to populate this field
 	if r.cancelRunCtx == nil {
-		r.setRunComponentDoneLocked()
+		// If component cannot run, then there is nothing to do. Decrement the remainingStepsBeforeStopped, and send nil as the result to the
+		// channel
+		r.setPhaseCompleteForStopLocked()
 
-		stopDoneCh <- nil
-		close(stopDoneCh)
-		return stopDoneCh, nil
+		stopCh <- nil
+		close(stopCh)
+		return stopCh, nil
 	}
 
-	// Cancel the run context
+	// Cancel the run context so that Start() should stop running
 	r.cancelRunCtx()
 
 	// Check if the component has a Stop fn
 	stoppable, ok := r.component.(StoppableTask)
 	if !ok {
-		r.setRunComponentDoneLocked()
+		// If no stop function, there is nothing else to do.  Decrement the remainingStepsBeforeStopped, and send nil as the result to the
+		// channel
+		r.setPhaseCompleteForStopLocked()
 
 		// Nothing to do
-		stopDoneCh <- nil
-		close(stopDoneCh)
-		return stopDoneCh, nil
+		stopCh <- nil
+		close(stopCh)
+		return stopCh, nil
 	}
 
 	// Request a stop, and keep track of the error
 	go func() {
 		stopErr := stoppable.Stop(ctx)
 
-		// Acquire mutex, update lifecycle state, set the run err and close the channel
-		r.setRunComponentDone()
-		stopDoneCh <- stopErr
-		close(stopDoneCh)
+		// Decrement the remainingStepsBeforeStopped now that stop has finished
+		r.setPhaseCompleteForStop()
+
+		// Send result to the client
+		stopCh <- stopErr
+		close(stopCh)
 	}()
 
-	return stopDoneCh, nil
+	return stopCh, nil
 }
 
 func (r *runner) Cleanup(ctx context.Context) (<-chan error, error) {
@@ -218,17 +206,17 @@ func (r *runner) Cleanup(ctx context.Context) (<-chan error, error) {
 
 // Helpers
 
-func (r *runner) setRunComponentDone() {
+func (r *runner) setPhaseCompleteForStop() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.setRunComponentDoneLocked()
+	r.setPhaseCompleteForStopLocked()
 }
 
 // Caller must hold r.mu.
-func (r *runner) setRunComponentDoneLocked() {
-	r.remainingForFullStop--
-	if r.remainingForFullStop == 0 {
+func (r *runner) setPhaseCompleteForStopLocked() {
+	r.remainingStepsBeforeStopped--
+	if r.remainingStepsBeforeStopped == 0 {
 		r.lifecycleState = runnerStateStopped
 	}
 }
