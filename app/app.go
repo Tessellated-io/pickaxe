@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/tessellated-io/pickaxe/log"
+	"github.com/tessellated-io/pickaxe/slicesx"
 )
 
 type app struct {
@@ -78,6 +79,72 @@ func (a *app) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+
+	// Wrap tasks into runners
+	taskRunners := slicesx.Map(a.tasks, func(t Task) *runner { return newRunner(t) })
+	resourceRunners := slicesx.Map(a.resources, func(r Resource) *runner { return newRunner(r) })
+
+	// Derive a shared context for all runners
+	// TODO: implement catching/handling of signals
+	sharedCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Start every task runner. This should be a no-op, but is required to advance the runner lifecycle
+	for _, r := range resourceRunners {
+		resultCh, err := r.Start(sharedCtx)
+		if err != nil {
+			return fmt.Errorf("unable to call start on resource %s: %w", r.Name(), err)
+		}
+
+		// resultCh should be populated synchronously for a resource
+		select {
+		case err := <-resultCh:
+			if err != nil {
+				return fmt.Errorf("resource %s started with error: %w", r.Name(), err)
+			}
+		default:
+			return fmt.Errorf("resource %s did not start synchronously: %w", r.Name(), err)
+		}
+	}
+
+	// Runner result is the result of a runner
+	type runnerResult struct {
+		runner *runner
+		err    error
+	}
+
+	// Create a channel that will hold the results of tasks
+	taskResultsCh := make(chan *runnerResult, len(taskRunners))
+	for _, r := range taskRunners {
+		runCh, err := r.Start(sharedCtx)
+		if err != nil {
+			return fmt.Errorf("unable to call start on task %s: %w", r.Name(), err)
+		}
+
+		go func() {
+			taskResultsCh <- &runnerResult{
+				runner: r,
+				err:    <-runCh,
+			}
+		}()
+	}
+
+	// Create an array to hold the results of run
+	taskRunResults := make([]*runnerResult, len(taskRunners))
+
+	// Wait for the first runner to terminate, or the parent context to shutdown (via signal catching or otherwise)
+	select {
+	case <-ctx.Done():
+		a.logger.Info("app received shutdown signal from context")
+	case taskResult := <-taskResultsCh:
+		a.logger.Info("task finished, starting shutdown", "task", taskResult.runner.Name(), "result", taskResult.err)
+		taskRunResults = append(taskRunResults, taskResult)
+	}
+
+	// TODO: Call `stop` on all runners and wait for all runners to stop
+	// TODO: Collate run results on all task runners
+	// TODO: call cleanup on all task runners
+	// TODO: call cleanup on all resource runners
 
 	panic("unimplemented")
 }
