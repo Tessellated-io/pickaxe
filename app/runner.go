@@ -50,17 +50,29 @@ type runnable interface {
 type runner struct {
 	component runnable
 
-	mu             *sync.Mutex
-	cancelRunCtx   context.CancelFunc
-	lifecycleState runnerState
+	mu                   *sync.Mutex
+	cancelRunCtx         context.CancelFunc
+	lifecycleState       runnerState
+	remainingForFullStop uint8
 }
 
 func newRunner(component runnable) *runner {
+	var remainingForFullStop uint8 = 0
+	_, ok := component.(Task)
+	if ok {
+		remainingForFullStop++
+	}
+	_, ok = component.(StoppableTask)
+	if ok {
+		remainingForFullStop++
+	}
+
 	r := &runner{
-		component:      component,
-		mu:             &sync.Mutex{},
-		cancelRunCtx:   nil,
-		lifecycleState: runnerStateReady,
+		component:            component,
+		mu:                   &sync.Mutex{},
+		cancelRunCtx:         nil,
+		lifecycleState:       runnerStateReady,
+		remainingForFullStop: remainingForFullStop,
 	}
 	return r
 }
@@ -106,9 +118,7 @@ func (r *runner) Start(ctx context.Context) (<-chan error, error) {
 		err := task.Start(runCtx)
 
 		// Acquire mutex, update lifecycle state, set the run err and close the channel
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.lifecycleState = runnerStateStopped
+		r.setRunComponentDone()
 		runDoneCh <- err
 		close(runDoneCh)
 	}()
@@ -158,9 +168,7 @@ func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 		stopErr := stoppable.Stop(ctx)
 
 		// Acquire mutex, update lifecycle state, set the run err and close the channel
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.lifecycleState = runnerStateStopping
+		r.setRunComponentDone()
 		stopDoneCh <- stopErr
 		close(stopDoneCh)
 	}()
@@ -205,4 +213,16 @@ func (r *runner) Cleanup(ctx context.Context) (<-chan error, error) {
 	}()
 
 	return cleanupDoneCh, nil
+}
+
+// Helpers
+
+func (r *runner) setRunComponentDone() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.remainingForFullStop--
+	if r.remainingForFullStop == 0 {
+		r.lifecycleState = runnerStateStopped
+	}
 }
