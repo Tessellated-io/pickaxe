@@ -95,6 +95,9 @@ func (r *runner) Start(ctx context.Context) (<-chan error, error) {
 		return nil, fmt.Errorf("cannot start %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
 	}
 
+	// Update state to be running
+	r.lifecycleState = runnerStateRunning
+
 	// Create an async channel to signal done
 	runDoneCh := make(chan error, 1)
 
@@ -123,9 +126,6 @@ func (r *runner) Start(ctx context.Context) (<-chan error, error) {
 		close(runDoneCh)
 	}()
 
-	// Update state to be running
-	r.lifecycleState = runnerStateRunning
-
 	return runDoneCh, nil
 }
 
@@ -134,7 +134,7 @@ func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 	defer r.mu.Unlock()
 
 	// Check that we are not already stopped
-	if r.lifecycleState >= runnerStateStopRequested {
+	if r.lifecycleState != runnerStateRunning {
 		return nil, fmt.Errorf("cannot initiate stop for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
 	}
 
@@ -147,6 +147,9 @@ func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 	// Check if anything is started. This covers the case where stopped is called before start, and the case where the wrapped component isn't
 	// a task
 	if r.cancelRunCtx == nil {
+		// Set as stopped to advance lifecycle state
+		r.lifecycleState = runnerStateStopped
+
 		stopDoneCh <- nil
 		close(stopDoneCh)
 		return stopDoneCh, nil
