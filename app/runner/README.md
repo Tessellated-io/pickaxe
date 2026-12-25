@@ -1,0 +1,149 @@
+# Runner Framework
+
+### You should always write new tasks, creating more runners is muddying the API surface
+
+Runner framework is made of `Runner`s and `Task`s.  
+
+## `Task`s
+
+Implement the [`Task` interface](types.go) in your application by defining `Name`, `Start`, and `Cleanup`.
+Pass the task to `runner.NewRunnerWithTask` and let the runner call `Start` and `Cleanup`.
+
+### Lifecycle
+
+A `Runner` drives a `Task` like this:
+
+1. `Start(ctx)` is called on its own goroutine. It runs until the work is done or `ctx` is canceled.
+2. `Cleanup(ctx)` is called exactly once: either after `Start` returned on its own, or as soon as the runner is asked to stop (caller cancellation,
+   deadline, or a shutdown signal). In that second case the runner cancels `Start`'s context and calls `Cleanup` **immediately, without waiting for
+   `Start` to return**. `Start` and `Cleanup` therefore run concurrently during a shutdown, and `Cleanup` can even run before `Start` has executed a
+   single line. Write both so that either ordering is fine: `Cleanup` must not depend on `Start` having finished, and `Start` must cope with its
+   resources being torn down under it.
+3. `Cleanup` gets a fresh context bounded by the runner's cleanup timeout. It is not derived from `Start`'s canceled context, so cleanup work can still
+   make progress, but **`Cleanup` must respect that context** and return when it expires. A `Cleanup` that has not returned by then is abandoned and
+   reported as `runner.ErrCleanupTimedOut`.
+4. After `Cleanup` returns, the runner waits for `Start` to return for whatever remains of the cleanup timeout; the timeout bounds cleanup and that
+   wait together. A `Start` that has not returned by then is abandoned and reported as `runner.ErrTaskDidNotStop`.
+
+Create a fresh `Task` for each `Run`. If your task owns a resource that cannot be restarted after cleanup, guard against reuse in `Start`.
+
+### Contexts
+
+The context passed to `Start` is derived from the context the `Runner` was run with: values and deadlines set by the caller are visible to the task, and
+the context is canceled as soon as the runner is asked to stop (caller cancellation, deadline, or a shutdown signal).
+
+**`Start` must respect context cancellation**, otherwise `Runner` will report errors that the task hung. You can freely return `Context` errors, and `Runner`
+will sanitize them.
+
+**NOTE**: If you use subrunners (see code examples) you get a lot of this for free.
+
+> `Runner` is smart about sanitizing context errors. Once the runner has been asked to stop, a `context.Canceled` or `context.DeadlineExceeded` returned by
+the task is treated as a clean exit. While the runner is still running, the same errors are reported, so a timed-out http request inside a `Task` is not hidden.
+
+When a task runs a sub-runner, the enclosing runner can mistake a cleanup failure that wraps a context error for a clean shutdown.
+The runner uses `runner.ErrCleanupTimedOut` to report a cleanup timeout. If your own `Cleanup` gives up because its context ended,
+return a distinct error that does not wrap the context error.
+
+### Errors
+
+Handle expected shutdown errors inside your task. For example, if your task calls `http.Server.ListenAndServe`, treat
+`http.ErrServerClosed` as a clean exit when your own `Cleanup` shuts down the server.
+
+### Synchronously and Sub `Runner`
+
+**`Task`s should run synchronously** and only return when done. 
+
+**Whenever you start a task, you should use a runner**. Otherwise you will have to remember to call cleanup etc.
+
+Serial tasks:
+```go
+Start(ctx context.Context) error {
+  task1 := ...
+  runner1, err := runner.NewRunnerWithTask(task1, cleanupTimeout, logger)
+  if err != nil {
+    return err
+  }
+
+  // No need to bother with context cancellation, the runner will catch it and end the task here
+  if err := runner1.Run(ctx); err != nil {
+    return err
+  }
+
+  task2 := ...
+  runner2, err := runner.NewRunnerWithTask(task2, cleanupTimeout, logger)
+  if err != nil {
+    return err
+  }
+  if err := runner2.Run(ctx); err != nil {
+    return err
+  }
+
+  ...
+}
+```
+
+Parallel Tasks:
+```go
+Start(ctx context.Context) error {
+  task1 := ...
+  runner1, err := ...
+
+  task2 := ...
+  runner2, err := ...
+
+  multiRunner := runner.NewMultiRunner("my-tasks", []runner.Runner{runner1, runner2}, logger)
+
+  // As above, runner will handle context cancellation
+  return multiRunner.Run(ctx)
+}
+```
+
+Recurring Tasks
+```go
+Start(ctx context.Context) error {
+  for {
+    // A runner reports its task's cancellation as nil, so the loop has to check the context itself, or it spins forever on shutdown
+    if ctx.Err() != nil {
+      return ctx.Err()
+    }
+
+    task := ...
+    taskRunner, err := runner.NewRunnerWithTask(task, cleanupTimeout, logger)
+    if err != nil {
+      return err
+    }
+
+    // An error from the task breaks us out of the loop
+    if err := taskRunner.Run(ctx); err != nil {
+      return err
+    }
+  }
+}
+```
+
+## `Runner`s
+
+**Try not to think too much about `Runner`s**
+
+Runners have one method, `Run`. This should run **synchronously** and blocks until the runner is done. 
+
+There is `Runner` for a single task, and `MultiRunner` for many tasks. `MultiRunner` will cancel all tasks when the first task complete.
+
+Runners run until their context is cancelled, or a signal is sent, or the underlying task(s) error. A `Runner` returns a single error: the `Start` error
+if there is one, the `Cleanup` error otherwise, and when both fail one error that wraps both, so `errors.Is` matches either. A `MultiRunner` returns one
+error that wraps every failed task's error, each named by its task, so `errors.Is` and `errors.As` see through it to a task's sentinel or to
+`runner.ErrTaskDidNotStop` just as they would one level down.
+
+### Signals
+
+All runners in a process share one listener for `SIGINT` and `SIGTERM`, armed by the first `Run` and released by the last. The first signal asks every
+running runner to shut down. A second signal terminates the process immediately (Go's default handling), so a cleanup that hangs can always be escaped
+with a second Ctrl-C.
+
+Two things to know about that:
+
+- It holds when nothing else in the process listens for those signals. If your `main` wraps the runner in its own `signal.NotifyContext`, the second
+  signal is delivered there instead and cleanup carries on. Supervisors that send `SIGTERM` then `SIGKILL` (Kubernetes, systemd) are unaffected; one
+  that re-sends `SIGTERM` before cleanup finishes now gets an immediate exit rather than a completed drain.
+- A runner started after the first signal, for instance a drain task run through a runner from a cleanup fn, is not canceled by that signal. It is
+  bounded by its own context, as it always was.
