@@ -144,8 +144,7 @@ func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 	// Create a channel to signal stop is complete
 	stopDoneCh := make(chan error, 1)
 
-	// Check if anything is started. This covers the case where stopped is called before start, and the case where the wrapped component isn't
-	// a task
+	// Check if anything is started. This covers the case where the wrapped component isn't a task
 	if r.cancelRunCtx == nil {
 		// Set as stopped to advance lifecycle state
 		r.lifecycleState = runnerStateStopped
