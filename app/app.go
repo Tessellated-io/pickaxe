@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/tessellated-io/pickaxe/log"
 )
+
+// Watchdog that enforces only one application can be made
+var watchdog atomic.Bool
 
 type app struct {
 	mu        *sync.Mutex
@@ -21,7 +25,11 @@ type app struct {
 
 var _ App = (*app)(nil)
 
-func NewApp(logger *log.Logger) App {
+func NewApp(logger *log.Logger) (App, error) {
+	if watchdog.Swap(true) {
+		return nil, errors.New("cannot initialize multiple apps")
+	}
+
 	a := &app{
 		mu:        &sync.Mutex{},
 		tasks:     []Task{},
@@ -31,7 +39,7 @@ func NewApp(logger *log.Logger) App {
 
 		logger: logger.With("module", "app"),
 	}
-	return a
+	return a, nil
 }
 
 // App
@@ -79,7 +87,6 @@ func (a *app) Run(ctx context.Context) error {
 		return err
 	}
 
-	panic("unimplemented")
 }
 
 func (a *app) Cleanup(ctx context.Context) error {
