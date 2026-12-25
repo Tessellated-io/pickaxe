@@ -57,15 +57,15 @@ type runner struct {
 }
 
 func newRunner(component runnable) *runner {
-	var remainingForFullStop uint8 = 0
-	_, ok := component.(Task)
-	if ok {
-		remainingForFullStop++
-	}
-	_, ok = component.(StoppableTask)
-	if ok {
-		remainingForFullStop++
-	}
+	var remainingForFullStop uint8 = 2
+	// _, ok := component.(Task)
+	// if ok {
+	// 	remainingForFullStop++
+	// }
+	// _, ok = component.(StoppableTask)
+	// if ok {
+	// 	remainingForFullStop++
+	// }
 
 	r := &runner{
 		component:            component,
@@ -104,6 +104,8 @@ func (r *runner) Start(ctx context.Context) (<-chan error, error) {
 	// Check if the component can run
 	task, ok := r.component.(Task)
 	if !ok {
+		r.setRunComponentDone()
+
 		// If not runnable, nothing to do, send to channel immediately
 		runDoneCh <- nil
 		close(runDoneCh)
@@ -146,8 +148,7 @@ func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 
 	// Check if anything is started. This covers the case where the wrapped component isn't a task
 	if r.cancelRunCtx == nil {
-		// Set as stopped to advance lifecycle state
-		r.lifecycleState = runnerStateStopped
+		r.setRunComponentDone()
 
 		stopDoneCh <- nil
 		close(stopDoneCh)
@@ -160,7 +161,10 @@ func (r *runner) Stop(ctx context.Context) (<-chan error, error) {
 	// Check if the component has a Stop fn
 	stoppable, ok := r.component.(StoppableTask)
 	if !ok {
+		r.setRunComponentDone()
+
 		// Nothing to do
+		stopDoneCh <- nil
 		close(stopDoneCh)
 		return stopDoneCh, nil
 	}
