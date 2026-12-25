@@ -41,6 +41,9 @@ func (a *app) AddResource(r Resource) error {
 	if r == nil {
 		return errors.New("cannot add nil resource to app")
 	}
+	if _, ok := r.(Task); ok {
+		return fmt.Errorf("cannot register task %s as a resource", r.Name())
+	}
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -130,7 +133,7 @@ func (a *app) Run(ctx context.Context) error {
 	}
 
 	// Create an array to hold the results of run
-	taskRunResults := make([]*runnerResult, len(taskRunners))
+	taskRunResults := []*runnerResult{}
 
 	// Wait for the first runner to terminate, or the parent context to shutdown (via signal catching or otherwise)
 	select {
