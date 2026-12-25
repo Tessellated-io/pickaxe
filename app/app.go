@@ -87,6 +87,7 @@ func (a *app) Run(ctx context.Context) error {
 		return err
 	}
 
+	panic("unimplemented")
 }
 
 func (a *app) Cleanup(ctx context.Context) error {
