@@ -11,7 +11,7 @@ type runnable interface {
 	Name() string
 }
 
-// runner is a wrapper around a runnable that managers lifecycle and discovers what methods are callable.
+// runner is a wrapper around a runnable that manages lifecycle and discovers what methods are callable.
 //
 // Commands on runners only return errors if the lifecycle state itself is mismanaged. Under correct call ordering, no calls to runner
 // should return an error.
@@ -24,7 +24,7 @@ type runner struct {
 	// mu protects all fields below
 	mu *sync.Mutex
 
-	// cancelRunCtx is the context that was forked to start the component
+	// cancelRunCtx is the context cancellation function for the context that was forked to start the component
 	cancelRunCtx context.CancelFunc
 
 	// lifecycleState is the current state machine state the runner is in
@@ -166,7 +166,7 @@ func (r *runner) Cleanup(ctx context.Context) (<-chan error, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	// Cannot only clean up tasks that have not been started, or which have fully stopped
+	// Can only clean up tasks that have not been started, or which have fully stopped
 	if !(r.lifecycleState == runnerStateReady || r.lifecycleState == runnerStateStopped) {
 		return nil, fmt.Errorf("unable to initiate cleanup for %s, invalid lifecycle state %s", r.Name(), r.lifecycleState)
 	}

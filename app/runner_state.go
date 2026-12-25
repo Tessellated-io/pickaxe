@@ -22,7 +22,7 @@ var runnerStateToText = map[runnerState]string{
 	runnerStateStopRequested: "runner_state_stop_requested",
 	runnerStateStopped:       "runner_state_stopped",
 	runnerStateCleaningUp:    "runner_state_cleaning_up",
-	runnerStateCleanedUp:     "runnerStateCleanedUp",
+	runnerStateCleanedUp:     "runner_state_cleaned_up",
 }
 
 // fmt.Stringer
