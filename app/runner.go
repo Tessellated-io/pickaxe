@@ -194,7 +194,7 @@ func (r *runner) Cleanup(ctx context.Context) (<-chan error, error) {
 	// Check if wrapped component implements the Cleanable interface
 	cleanable, ok := r.component.(Cleanable)
 	if !ok {
-		// Advance lifecycle stat
+		// Advance lifecycle state
 		r.lifecycleState = runnerStateCleanedUp
 
 		// If it doesn't support the Cleanable interface, there is nothing to do
